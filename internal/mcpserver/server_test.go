@@ -164,7 +164,7 @@ func TestToolList(t *testing.T) {
 		byName[tool.Name] = tool
 	}
 	slices.Sort(names)
-	if !slices.Equal(names, []string{"get_info", "get_transcript", "list_subtitles", "search"}) {
+	if !slices.Equal(names, []string{"get_info", "get_video_transcript", "list_subtitles", "search_videos"}) {
 		t.Fatalf("tools = %v", names)
 	}
 	for name, tool := range byName {
@@ -175,22 +175,22 @@ func TestToolList(t *testing.T) {
 			t.Errorf("%s has no output schema", name)
 		}
 	}
-	schema, err := json.Marshal(byName["get_transcript"].InputSchema)
+	schema, err := json.Marshal(byName["get_video_transcript"].InputSchema)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{`"enum":["any","manual","auto"]`, `"default":500`, `"default":"en"`, `"required":["url"]`} {
 		if !strings.Contains(string(schema), want) {
-			t.Errorf("get_transcript input schema lacks %s: %s", want, schema)
+			t.Errorf("get_video_transcript input schema lacks %s: %s", want, schema)
 		}
 	}
 }
 
 func TestSearchTool(t *testing.T) {
 	f := newFixture(t, "")
-	out := call[searchOutput](t, f, "search", map[string]any{"query": "bookshelf", "limit": 50})
+	out := call[searchOutput](t, f, "search_videos", map[string]any{"query": "bookshelf", "limit": 50})
 	if out.Limit != 25 || out.Count != 3 || len(out.Results) != 3 {
-		t.Fatalf("search = %+v", out)
+		t.Fatalf("search_videos = %+v", out)
 	}
 	first := out.Results[0]
 	if first.ID != "vidManual01" || first.Duration != "12:34" || *first.DurationSeconds != 754 || *first.ViewCount != 12345 || first.Channel != "Example Workshop" {
@@ -200,17 +200,17 @@ func TestSearchTool(t *testing.T) {
 		t.Fatalf("second result = %+v", out.Results[1])
 	}
 
-	if msg := callErr(t, f, "search", map[string]any{"query": "  "}); !strings.Contains(msg, "query is required") {
+	if msg := callErr(t, f, "search_videos", map[string]any{"query": "  "}); !strings.Contains(msg, "query is required") {
 		t.Fatalf("empty query error = %q", msg)
 	}
-	if msg := callErr(t, f, "search", map[string]any{"query": "a\nb"}); !strings.Contains(msg, "control characters") {
+	if msg := callErr(t, f, "search_videos", map[string]any{"query": "a\nb"}); !strings.Contains(msg, "control characters") {
 		t.Fatalf("newline query error = %q", msg)
 	}
 }
 
 func TestSearchNeedsYouTubeAllowed(t *testing.T) {
 	f := newFixture(t, "", "videos.example.org")
-	if msg := callErr(t, f, "search", map[string]any{"query": "x"}); !strings.Contains(msg, "www.youtube.com is not on this server's allowed host list") {
+	if msg := callErr(t, f, "search_videos", map[string]any{"query": "x"}); !strings.Contains(msg, "search_videos uses YouTube, but www.youtube.com is not on this server's allowed host list") {
 		t.Fatalf("error = %q", msg)
 	}
 	if n := f.backend.calls.Load(); n != 0 {
@@ -261,7 +261,7 @@ func TestGetInfoErrors(t *testing.T) {
 // with empty fields.
 func TestUnavailableVideoTools(t *testing.T) {
 	f := newFixture(t, "")
-	for _, tool := range []string{"get_info", "list_subtitles", "get_transcript"} {
+	for _, tool := range []string{"get_info", "list_subtitles", "get_video_transcript"} {
 		if msg := callErr(t, f, tool, map[string]any{"url": "vidGone0000"}); msg != `video "vidGone0000" is unavailable: This video is unavailable` {
 			t.Errorf("%s error = %q", tool, msg)
 		}
@@ -290,7 +290,7 @@ func TestSSRFRejectedBeforeExec(t *testing.T) {
 		"https://www.youtube.com/playlist?list=PL12":          "could not find a video id",
 		"https://www.youtube.com/watch?v=dQw4w9WgXcQ\n--exec": "whitespace",
 	}
-	for _, tool := range []string{"get_info", "list_subtitles", "get_transcript"} {
+	for _, tool := range []string{"get_info", "list_subtitles", "get_video_transcript"} {
 		for in, want := range cases {
 			if msg := callErr(t, f, tool, map[string]any{"url": in}); !strings.Contains(msg, want) {
 				t.Errorf("%s(%q) error = %q, want containing %q", tool, in, msg, want)
@@ -329,18 +329,18 @@ func TestListSubtitlesTool(t *testing.T) {
 
 func TestGetTranscriptTool(t *testing.T) {
 	f := newFixture(t, "")
-	out := call[getTranscriptOutput](t, f, "get_transcript", map[string]any{"url": "vidManual01"})
+	out := call[getTranscriptOutput](t, f, "get_video_transcript", map[string]any{"url": "vidManual01"})
 	wantText := "Welcome to the workshop.\nToday we build a bookshelf.\nMeasure twice.\nCut once.\nThanks for watching."
 	if out.Source != "manual" || out.Format != "json3" || out.Lang != "en" || out.TotalSegments != 5 || out.HasMore || out.NextOffset != 5 || out.Text != wantText {
-		t.Fatalf("get_transcript = %+v", out)
+		t.Fatalf("get_video_transcript = %+v", out)
 	}
 
-	ts := call[getTranscriptOutput](t, f, "get_transcript", map[string]any{"url": "vidManual01", "timestamps": true, "offset": 3, "limit": 5})
+	ts := call[getTranscriptOutput](t, f, "get_video_transcript", map[string]any{"url": "vidManual01", "timestamps": true, "offset": 3, "limit": 5})
 	if ts.Text != "[00:08] Cut once.\n[01:02:05] Thanks for watching." || ts.Returned != 2 || ts.Offset != 3 {
 		t.Fatalf("timestamps page = %+v", ts)
 	}
 
-	page := call[getTranscriptOutput](t, f, "get_transcript", map[string]any{"url": "vidManual01", "limit": 2})
+	page := call[getTranscriptOutput](t, f, "get_video_transcript", map[string]any{"url": "vidManual01", "limit": 2})
 	if page.Returned != 2 || !page.HasMore || page.NextOffset != 2 || page.Text != "Welcome to the workshop.\nToday we build a bookshelf." {
 		t.Fatalf("first page = %+v", page)
 	}
@@ -348,26 +348,26 @@ func TestGetTranscriptTool(t *testing.T) {
 		t.Fatalf("pagination fetched the transcript %d times, want 1 (cache)", n)
 	}
 
-	if msg := callErr(t, f, "get_transcript", map[string]any{"url": "vidManual01", "offset": 5}); !strings.Contains(msg, "past the end of the transcript (5 segments") {
+	if msg := callErr(t, f, "get_video_transcript", map[string]any{"url": "vidManual01", "offset": 5}); !strings.Contains(msg, "past the end of the transcript (5 segments") {
 		t.Fatalf("offset past end error = %q", msg)
 	}
 }
 
 func TestGetTranscriptAutomatic(t *testing.T) {
 	f := newFixture(t, "")
-	out := call[getTranscriptOutput](t, f, "get_transcript", map[string]any{"url": "vidAutoOnly", "lang": "es-orig"})
+	out := call[getTranscriptOutput](t, f, "get_video_transcript", map[string]any{"url": "vidAutoOnly", "lang": "es-orig"})
 	if out.Source != "auto" || out.Format != "vtt" || out.AutoTranslated || out.Text != "hola a todos\nhoy hacemos una estantería" {
 		t.Fatalf("auto transcript = %+v", out)
 	}
-	tr := call[getTranscriptOutput](t, f, "get_transcript", map[string]any{"url": "vidAutoOnly", "lang": "en"})
+	tr := call[getTranscriptOutput](t, f, "get_video_transcript", map[string]any{"url": "vidAutoOnly", "lang": "en"})
 	if tr.Source != "auto" || !tr.AutoTranslated {
 		t.Fatalf("translated transcript = %+v", tr)
 	}
-	retried := call[getTranscriptOutput](t, f, "get_transcript", map[string]any{"url": "vidTtmlAuto", "source": "auto"})
+	retried := call[getTranscriptOutput](t, f, "get_video_transcript", map[string]any{"url": "vidTtmlAuto", "source": "auto"})
 	if retried.Source != "auto" || retried.Format != "json3" || retried.Text != "automatic english text" {
 		t.Fatalf("source=auto after an unconvertible manual track = %+v", retried)
 	}
-	forced := call[getTranscriptOutput](t, f, "get_transcript", map[string]any{"url": "vidManual01", "source": "auto"})
+	forced := call[getTranscriptOutput](t, f, "get_video_transcript", map[string]any{"url": "vidManual01", "source": "auto"})
 	if forced.Source != "auto" || forced.AutoTranslated || forced.Text != "welcome to the workshop\ntoday we build" {
 		t.Fatalf("forced auto = %+v", forced)
 	}
@@ -390,7 +390,7 @@ func TestGetTranscriptErrors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if msg := callErr(t, f, "get_transcript", tt.args); !strings.Contains(msg, tt.want) {
+			if msg := callErr(t, f, "get_video_transcript", tt.args); !strings.Contains(msg, tt.want) {
 				t.Fatalf("error = %q, want containing %q", msg, tt.want)
 			}
 		})
@@ -400,7 +400,7 @@ func TestGetTranscriptErrors(t *testing.T) {
 // TestNamedTracksEndToEnd drives a video whose manual tracks YouTube codes
 // "{lang}-{track id}" (en-eEY6OEpapPo) through a real client: every code
 // list_subtitles lists, and the code its hint suggests, works as
-// get_transcript's lang, and the default call (lang en) returns the named
+// get_video_transcript's lang, and the default call (lang en) returns the named
 // English manual track rather than automatic captions.
 func TestNamedTracksEndToEnd(t *testing.T) {
 	f := newFixture(t, "")
@@ -408,22 +408,22 @@ func TestNamedTracksEndToEnd(t *testing.T) {
 	if len(subs.Manual) != 4 || len(subs.Automatic) != 4 || subs.Unrequestable != nil {
 		t.Fatalf("list_subtitles = %+v", subs)
 	}
-	if !strings.Contains(subs.Hint, `get_transcript lang="en-eEY6OEpapPo" returns the manual track`) {
+	if !strings.Contains(subs.Hint, `get_video_transcript lang="en-eEY6OEpapPo" returns the manual track`) {
 		t.Fatalf("hint = %q", subs.Hint)
 	}
 	for source, tracks := range map[string][]trackOut{"manual": subs.Manual, "auto": subs.Automatic} {
 		for _, tr := range tracks {
-			out := call[getTranscriptOutput](t, f, "get_transcript", map[string]any{"url": "vidNamedTrk", "lang": tr.Code, "source": source})
+			out := call[getTranscriptOutput](t, f, "get_video_transcript", map[string]any{"url": "vidNamedTrk", "lang": tr.Code, "source": source})
 			if out.Lang != tr.Code || out.Source != source || out.Text == "" {
-				t.Errorf("get_transcript lang=%q source=%s = %+v", tr.Code, source, out)
+				t.Errorf("get_video_transcript lang=%q source=%s = %+v", tr.Code, source, out)
 			}
 		}
 	}
-	def := call[getTranscriptOutput](t, f, "get_transcript", map[string]any{"url": "vidNamedTrk"})
+	def := call[getTranscriptOutput](t, f, "get_video_transcript", map[string]any{"url": "vidNamedTrk"})
 	if def.Lang != "en-eEY6OEpapPo" || def.Source != "manual" || def.Text != "human English, named track" {
-		t.Fatalf("default get_transcript = %+v", def)
+		t.Fatalf("default get_video_transcript = %+v", def)
 	}
-	region := call[getTranscriptOutput](t, f, "get_transcript", map[string]any{"url": "vidRegionGB"})
+	region := call[getTranscriptOutput](t, f, "get_video_transcript", map[string]any{"url": "vidRegionGB"})
 	if region.Lang != "en" || region.Source != "auto" {
 		t.Fatalf("a region track was taken for lang en: %+v", region)
 	}
@@ -443,7 +443,7 @@ var hintLangRe = regexp.MustCompile(`lang="([^"]*)"`)
 
 // TestListSubtitlesCodesRequestable is a property test: for random track
 // codes, well-formed or not, every code list_subtitles lists and every code
-// its hint suggests passes ytdlp.ValidateLang, so get_transcript accepts it;
+// its hint suggests passes ytdlp.ValidateLang, so get_video_transcript accepts it;
 // the rest are reported under unrequestable and nothing is lost.
 func TestListSubtitlesCodesRequestable(t *testing.T) {
 	const alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_-_ .,()*+?$|é"
@@ -492,7 +492,7 @@ func TestListSubtitlesCodesRequestable(t *testing.T) {
 			}
 			for _, c := range listed {
 				if err := ytdlp.ValidateLang(c); err != nil {
-					t.Fatalf("case %d: list_subtitles emitted %q, which get_transcript rejects: %v (tracks %+v)", i, c, err, tr)
+					t.Fatalf("case %d: list_subtitles emitted %q, which get_video_transcript rejects: %v (tracks %+v)", i, c, err, tr)
 				}
 			}
 			for _, c := range out.Unrequestable {

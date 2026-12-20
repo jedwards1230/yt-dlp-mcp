@@ -345,9 +345,9 @@ func TestLiveSmoke(t *testing.T) {
 	var results []result
 	t.Cleanup(func() {
 		var b strings.Builder
-		fmt.Fprintf(&b, "video %s, query %q\n%-15s %-58s %10s %8s\n", video, query, "tool", "call", "latency", "bytes")
+		fmt.Fprintf(&b, "video %s, query %q\n%-20s %-58s %10s %8s\n", video, query, "tool", "call", "latency", "bytes")
 		for _, r := range results {
-			fmt.Fprintf(&b, "%-15s %-58s %10s %8d\n", r.tool, r.note, r.latency.Round(time.Millisecond), r.bytes)
+			fmt.Fprintf(&b, "%-20s %-58s %10s %8d\n", r.tool, r.note, r.latency.Round(time.Millisecond), r.bytes)
 		}
 		t.Logf("summary:\n%s", b.String())
 	})
@@ -434,12 +434,12 @@ func TestLiveSmoke(t *testing.T) {
 			}
 		}
 		slices.Sort(names)
-		if !slices.Equal(names, []string{"get_info", "get_transcript", "list_subtitles", "search"}) {
-			t.Fatalf("tools = %v, want exactly get_info, get_transcript, list_subtitles, search", names)
+		if !slices.Equal(names, []string{"get_info", "get_video_transcript", "list_subtitles", "search_videos"}) {
+			t.Fatalf("tools = %v, want exactly get_info, get_video_transcript, list_subtitles, search_videos", names)
 		}
 	})
 
-	t.Run("search", func(t *testing.T) {
+	t.Run("search_videos", func(t *testing.T) {
 		var out struct {
 			Limit   int `json:"limit"`
 			Count   int `json:"count"`
@@ -450,16 +450,16 @@ func TestLiveSmoke(t *testing.T) {
 				Duration string `json:"duration"`
 			} `json:"results"`
 		}
-		s.call(t, "search", "limit 3", map[string]any{"query": query, "limit": 3}, &out)
+		s.call(t, "search_videos", "limit 3", map[string]any{"query": query, "limit": 3}, &out)
 		if out.Limit != 3 || out.Count < 1 || out.Count > 3 || len(out.Results) != out.Count {
-			t.Fatalf("search = %+v", out)
+			t.Fatalf("search_videos = %+v", out)
 		}
 		for _, r := range out.Results {
 			if len(r.ID) != 11 || r.Title == "" || r.URL == "" {
 				t.Fatalf("incomplete result %+v", r)
 			}
 		}
-		t.Logf("search: %d results; first %q (%s) %s", out.Count, out.Results[0].Title, out.Results[0].Duration, out.Results[0].URL)
+		t.Logf("search_videos: %d results; first %q (%s) %s", out.Count, out.Results[0].Title, out.Results[0].Duration, out.Results[0].URL)
 	})
 
 	t.Run("get_info", func(t *testing.T) {
@@ -544,9 +544,9 @@ func TestLiveSmoke(t *testing.T) {
 		}
 	})
 
-	t.Run("get_transcript_manual", func(t *testing.T) {
+	t.Run("get_video_transcript_manual", func(t *testing.T) {
 		var p1, p1ts, p2 transcriptPage
-		s.call(t, "get_transcript", "manual en, page 1", map[string]any{"url": video, "lang": "en", "source": "manual", "limit": pageLimit}, &p1)
+		s.call(t, "get_video_transcript", "manual en, page 1", map[string]any{"url": video, "lang": "en", "source": "manual", "limit": pageLimit}, &p1)
 		if p1.Source != "manual" || p1.Lang != "en" || p1.Offset != 0 || p1.Returned != pageLimit || !p1.HasMore ||
 			p1.NextOffset != pageLimit || p1.TotalSegments <= pageLimit {
 			t.Fatalf("page 1 = %+v", p1)
@@ -556,11 +556,11 @@ func TestLiveSmoke(t *testing.T) {
 		}
 		t.Logf("manual page 1: %s/%s, %d of %d segments, %d chars; first line %q", p1.Source, p1.Format, p1.Returned, p1.TotalSegments, len(p1.Text), excerpt(p1.lines()[0], 80))
 
-		s.call(t, "get_transcript", "manual en, page 1, timestamps", map[string]any{"url": video, "lang": "en", "source": "manual", "limit": pageLimit, "timestamps": true}, &p1ts)
+		s.call(t, "get_video_transcript", "manual en, page 1, timestamps", map[string]any{"url": video, "lang": "en", "source": "manual", "limit": pageLimit, "timestamps": true}, &p1ts)
 		checkTimestamped(t, p1, p1ts)
 		t.Logf("manual page 1 with timestamps: first line %q", excerpt(p1ts.lines()[0], 80))
 
-		s.call(t, "get_transcript", "manual en, page 2 (next_offset)", map[string]any{"url": video, "lang": "en", "source": "manual", "limit": pageLimit, "offset": p1.NextOffset}, &p2)
+		s.call(t, "get_video_transcript", "manual en, page 2 (next_offset)", map[string]any{"url": video, "lang": "en", "source": "manual", "limit": pageLimit, "offset": p1.NextOffset}, &p2)
 		if p2.Offset != p1.NextOffset || p2.Returned == 0 || p2.TotalSegments != p1.TotalSegments || p2.NextOffset != p2.Offset+p2.Returned ||
 			p2.HasMore != (p2.NextOffset < p2.TotalSegments) {
 			t.Fatalf("page 2 = %+v", p2)
@@ -568,18 +568,18 @@ func TestLiveSmoke(t *testing.T) {
 		t.Logf("manual page 2: offset %d, %d segments, next_offset %d, has_more %v; first line %q", p2.Offset, p2.Returned, p2.NextOffset, p2.HasMore, excerpt(p2.lines()[0], 80))
 
 		var def transcriptPage
-		s.call(t, "get_transcript", "default source", map[string]any{"url": video, "limit": 5}, &def)
+		s.call(t, "get_video_transcript", "default source", map[string]any{"url": video, "limit": 5}, &def)
 		if def.Source != "manual" || def.Lang != "en" {
 			t.Fatalf("default source/lang = %s/%s, want manual/en", def.Source, def.Lang)
 		}
 	})
 
-	t.Run("get_transcript_auto", func(t *testing.T) {
+	t.Run("get_video_transcript_auto", func(t *testing.T) {
 		if autoOriginal == "" {
 			t.Fatal("list_subtitles found no original-language automatic track")
 		}
 		var p, pts transcriptPage
-		s.call(t, "get_transcript", "auto "+autoOriginal, map[string]any{"url": video, "lang": autoOriginal, "source": "auto", "limit": pageLimit}, &p)
+		s.call(t, "get_video_transcript", "auto "+autoOriginal, map[string]any{"url": video, "lang": autoOriginal, "source": "auto", "limit": pageLimit}, &p)
 		if p.Source != "auto" || p.Returned == 0 || p.TotalSegments == 0 {
 			t.Fatalf("auto page = %+v", p)
 		}
@@ -594,7 +594,7 @@ func TestLiveSmoke(t *testing.T) {
 		}
 		t.Logf("auto: %s/%s, %d segments total, %d chars on the page; first line %q", p.Source, p.Format, p.TotalSegments, len(p.Text), excerpt(lines[0], 80))
 
-		s.call(t, "get_transcript", "auto "+autoOriginal+", timestamps", map[string]any{"url": video, "lang": autoOriginal, "source": "auto", "limit": pageLimit, "timestamps": true}, &pts)
+		s.call(t, "get_video_transcript", "auto "+autoOriginal+", timestamps", map[string]any{"url": video, "lang": autoOriginal, "source": "auto", "limit": pageLimit, "timestamps": true}, &pts)
 		checkTimestamped(t, p, pts)
 		t.Logf("auto with timestamps: first line %q", excerpt(pts.lines()[0], 80))
 	})
@@ -611,7 +611,7 @@ func TestLiveSmoke(t *testing.T) {
 		var codes []string
 		for _, tr := range append(slices.Clone(out.Manual), out.Automatic...) {
 			if err := ytdlp.ValidateLang(tr.Code); err != nil {
-				t.Errorf("list_subtitles listed %q, which get_transcript rejects: %v", tr.Code, err)
+				t.Errorf("list_subtitles listed %q, which get_video_transcript rejects: %v", tr.Code, err)
 			}
 			codes = append(codes, tr.Code)
 		}
@@ -636,11 +636,11 @@ func TestLiveSmoke(t *testing.T) {
 		t.Logf("list_subtitles %s: manual %q; hint: %s", named, codes[:len(out.Manual)], out.Hint)
 
 		var direct, def transcriptPage
-		s.call(t, "get_transcript", "named manual "+enNamed, map[string]any{"url": named, "lang": enNamed, "source": "manual", "limit": pageLimit}, &direct)
+		s.call(t, "get_video_transcript", "named manual "+enNamed, map[string]any{"url": named, "lang": enNamed, "source": "manual", "limit": pageLimit}, &direct)
 		if direct.Source != "manual" || direct.Lang != enNamed || direct.Returned == 0 {
 			t.Fatalf("lang=%s = %+v", enNamed, direct)
 		}
-		s.call(t, "get_transcript", "default lang en, named track", map[string]any{"url": named, "limit": pageLimit}, &def)
+		s.call(t, "get_video_transcript", "default lang en, named track", map[string]any{"url": named, "limit": pageLimit}, &def)
 		if def.Source != "manual" || def.Lang != enNamed || def.Text != direct.Text {
 			t.Fatalf("default call = %s/%s, want the named manual track %s", def.Source, def.Lang, enNamed)
 		}
@@ -650,7 +650,7 @@ func TestLiveSmoke(t *testing.T) {
 	t.Run("unavailable_video", func(t *testing.T) {
 		missing := env("YTDLP_MCP_LIVE_MISSING", defaultMissing)
 		want := fmt.Sprintf("video %q is unavailable: ", missing)
-		for _, tool := range []string{"get_info", "list_subtitles", "get_transcript"} {
+		for _, tool := range []string{"get_info", "list_subtitles", "get_video_transcript"} {
 			msg := s.callErr(t, tool, "missing "+missing, map[string]any{"url": missing})
 			if !strings.HasPrefix(msg, want) {
 				t.Errorf("%s(%s) error = %q, want prefix %q", tool, missing, msg, want)
@@ -667,9 +667,9 @@ func TestLiveSmoke(t *testing.T) {
 		cases := []struct{ tool, url, want string }{
 			{"get_info", "https://example.com/x", `host "example.com" is not allowed; allowed hosts: `},
 			{"list_subtitles", "https://example.com/x", `host "example.com" is not allowed; allowed hosts: `},
-			{"get_transcript", "https://example.com/x", `host "example.com" is not allowed; allowed hosts: `},
+			{"get_video_transcript", "https://example.com/x", `host "example.com" is not allowed; allowed hosts: `},
 			{"get_info", "http://169.254.169.254/latest/meta-data/", `host "169.254.169.254" is an IP address; only allowed hostnames are accepted`},
-			{"get_transcript", "http://127.0.0.1:8080/healthz", "port 8080 is not allowed"},
+			{"get_video_transcript", "http://127.0.0.1:8080/healthz", "port 8080 is not allowed"},
 			{"get_info", "http://[::1]/", "IP literals, encoded or non-ASCII hosts are not allowed"},
 			{"list_subtitles", "https://www.youtube.com./watch?v=" + defaultVideo, "ends with a dot"},
 		}
