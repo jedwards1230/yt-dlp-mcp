@@ -1,7 +1,8 @@
 # AGENTS.md
 
-Guidance for coding agents working in this repository. Build, test, and lint commands
-live in [CONTRIBUTING.md](CONTRIBUTING.md).
+@CONTRIBUTING.md
+
+Guidance for coding agents working in this repository.
 
 **yt-dlp-mcp** is a read-only MCP server: four tools (`search`, `get_info`,
 `list_subtitles`, `get_transcript`) over streamable HTTP, each answered by running the
