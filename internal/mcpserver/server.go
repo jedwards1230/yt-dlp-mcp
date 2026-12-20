@@ -1,6 +1,8 @@
-// Package mcpserver exposes the four read-only yt-dlp tools (search,
-// get_info, list_subtitles, get_transcript) as an MCP server and serves it
-// over streamable HTTP.
+// Package mcpserver exposes the four read-only yt-dlp tools (search_videos,
+// get_info, list_subtitles, get_video_transcript) as an MCP server and serves
+// it over streamable HTTP. search_videos and get_video_transcript name the
+// video so they stay unique beside other servers' generic search and
+// get_transcript tools behind a gateway that does not prefix tool names.
 //
 // Every URL argument is resolved through urlguard before ytdlp is called, and
 // every result is bounded: search is capped at 25 hits, descriptions are
@@ -71,7 +73,7 @@ type server struct {
 }
 
 const instructions = "Read-only access to online video metadata and transcripts through yt-dlp. " +
-	"Typical flow: search → get_info or list_subtitles → get_transcript, paginating with next_offset. " +
+	"Typical flow: search_videos → get_info or list_subtitles → get_video_transcript, paginating with next_offset. " +
 	"Nothing is ever downloaded. URL arguments accept a video URL or a bare 11-character YouTube video id; " +
 	"only http(s) URLs on the server's host allowlist are accepted."
 
@@ -92,7 +94,7 @@ func New(opts Options) *mcp.Server {
 	})
 
 	mcp.AddTool(srv, &mcp.Tool{
-		Name: "search",
+		Name: "search_videos",
 		Description: "Search YouTube and return up to `limit` videos with id, title, url, and channel/duration when the listing includes them. " +
 			"Fast flat listing: view counts and dates may be missing, so call get_info on a result for full metadata.",
 		Annotations: readOnly("Search YouTube"),
@@ -112,13 +114,13 @@ func New(opts Options) *mcp.Server {
 		Name: "list_subtitles",
 		Description: "List a video's subtitle languages, split into manual (uploaded) tracks and automatic (speech-recognition) captions. " +
 			"The original-language automatic track is flagged original=true (YouTube codes it {lang}-orig); machine-translated automatic " +
-			"tracks are only counted unless include_translations is true. Use a code from here as get_transcript's lang.",
+			"tracks are only counted unless include_translations is true. Use a code from here as get_video_transcript's lang.",
 		Annotations: readOnly("List subtitles"),
 		InputSchema: inputSchema[listSubtitlesInput](nil, nil),
 	}, s.listSubtitles)
 
 	mcp.AddTool(srv, &mcp.Tool{
-		Name: "get_transcript",
+		Name: "get_video_transcript",
 		Description: "Fetch a video's subtitles as clean plain text: one caption line per output line, markup and inline timestamps stripped, " +
 			"automatic-caption rolling duplicates removed. Track choice for `lang`: the manual track coded exactly `lang`; else a named manual " +
 			"track in that language, which YouTube codes {lang}-{track id} (e.g. en-eEY6OEpapPo; a region code such as en-GB does not count); " +

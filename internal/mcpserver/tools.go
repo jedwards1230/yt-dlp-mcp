@@ -17,7 +17,7 @@ import (
 	"github.com/jedwards1230/yt-dlp-mcp/internal/ytdlp"
 )
 
-// ── search ──────────────────────────────────────────────────────────────────
+// ── search_videos ───────────────────────────────────────────────────────────
 
 type searchInput struct {
 	Query string `json:"query" jsonschema:"what to search YouTube for"`
@@ -45,14 +45,14 @@ type searchOutput struct {
 
 func (s *server) search(ctx context.Context, _ *mcp.CallToolRequest, in searchInput) (_ *mcp.CallToolResult, out searchOutput, err error) {
 	start := time.Now()
-	defer func() { s.logCall("search", start, err, "limit", out.Limit) }()
+	defer func() { s.logCall("search_videos", start, err, "limit", out.Limit) }()
 
 	query := strings.TrimSpace(in.Query)
 	if err := validateQuery(query); err != nil {
 		return nil, out, err
 	}
 	if !s.allow.Allows(urlguard.CanonicalYouTubeHost) {
-		return nil, out, fmt.Errorf("search uses YouTube, but %s is not on this server's allowed host list", urlguard.CanonicalYouTubeHost)
+		return nil, out, fmt.Errorf("search_videos uses YouTube, but %s is not on this server's allowed host list", urlguard.CanonicalYouTubeHost)
 	}
 	limit := clamp(in.Limit, defaultSearchLimit, 1, maxSearchLimit)
 
@@ -220,7 +220,7 @@ type listSubtitlesOutput struct {
 	Automatic        []trackOut `json:"automatic" jsonschema:"automatic captions; by default only the original-language track"`
 	AutomaticTotal   int        `json:"automatic_total" jsonschema:"number of automatic tracks including machine translations"`
 	AutomaticOmitted int        `json:"automatic_omitted" jsonschema:"machine-translated automatic tracks left out; set include_translations to list them"`
-	Unrequestable    []string   `json:"unrequestable,omitempty" jsonschema:"track codes the site reported that get_transcript cannot request (anything but letters, digits, - and _, or not starting with a letter); never set for YouTube"`
+	Unrequestable    []string   `json:"unrequestable,omitempty" jsonschema:"track codes the site reported that get_video_transcript cannot request (anything but letters, digits, - and _, or not starting with a letter); never set for YouTube"`
 	Hint             string     `json:"hint,omitempty"`
 }
 
@@ -241,7 +241,7 @@ func (s *server) listSubtitles(ctx context.Context, _ *mcp.CallToolRequest, in l
 		Manual: make([]trackOut, 0, len(tracks.Manual)), Automatic: []trackOut{},
 		AutomaticTotal: len(tracks.Automatic),
 	}
-	// Every code listed here must work as get_transcript's lang, so a code
+	// Every code listed here must work as get_video_transcript's lang, so a code
 	// it would reject is reported apart instead (YouTube never produces one).
 	requestable := func(code string) bool {
 		if ytdlp.ValidateLang(code) != nil {
@@ -279,13 +279,13 @@ func (s *server) listSubtitles(ctx context.Context, _ *mcp.CallToolRequest, in l
 	return nil, out, nil
 }
 
-// subtitleHint suggests get_transcript arguments: the manual track in the
+// subtitleHint suggests get_video_transcript arguments: the manual track in the
 // video's spoken language (else English, else the first one listed) and the
 // original automatic track.
 func subtitleHint(manual []trackOut, spoken, orig string) string {
 	var parts []string
 	if code := preferredManual(manual, spoken); code != "" {
-		parts = append(parts, fmt.Sprintf("get_transcript lang=%q returns the manual track", code))
+		parts = append(parts, fmt.Sprintf("get_video_transcript lang=%q returns the manual track", code))
 	}
 	if orig != "" {
 		parts = append(parts, fmt.Sprintf("lang=%q source=\"auto\" returns the original automatic captions", orig))
@@ -318,7 +318,7 @@ func preferredManual(manual []trackOut, spoken string) string {
 	return manual[0].Code
 }
 
-// ── get_transcript ──────────────────────────────────────────────────────────
+// ── get_video_transcript ────────────────────────────────────────────────────
 
 type getTranscriptInput struct {
 	URL        string `json:"url" jsonschema:"video URL (http/https on the server's allowed hosts) or a bare 11-character YouTube video id"`
@@ -358,7 +358,7 @@ func (s *server) getTranscript(ctx context.Context, _ *mcp.CallToolRequest, in g
 	var target urlguard.Target
 	cached := false
 	defer func() {
-		s.logCall("get_transcript", start, err, "target", target.URL, "cached", cached, "offset", in.Offset)
+		s.logCall("get_video_transcript", start, err, "target", target.URL, "cached", cached, "offset", in.Offset)
 	}()
 
 	if target, err = s.allow.Resolve(in.URL); err != nil {

@@ -14,14 +14,14 @@ inside, and as a Helm chart.
 
 | Tool | What it does |
 |---|---|
-| `search` | Searches YouTube and returns up to 25 videos with id, title, URL, and channel and duration when the listing has them. |
+| `search_videos` | Searches YouTube and returns up to 25 videos with id, title, URL, and channel and duration when the listing has them. |
 | `get_info` | Trimmed metadata for one video: title, channel, duration, upload date, description (first 1500 characters unless asked for all), chapters, counts, and which subtitle tracks exist. |
 | `list_subtitles` | A video's subtitle languages, split into manual (uploaded) tracks and automatic captions, with the original-language automatic track flagged. |
-| `get_transcript` | Subtitles as clean, de-duplicated plain text, optionally timestamped, paginated by caption line with `next_offset` and `has_more`. A manual track in `lang` wins over automatic captions, including YouTube's named tracks such as `en-eEY6OEpapPo`. |
+| `get_video_transcript` | Subtitles as clean, de-duplicated plain text, optionally timestamped, paginated by caption line with `next_offset` and `has_more`. A manual track in `lang` wins over automatic captions, including YouTube's named tracks such as `en-eEY6OEpapPo`. |
 
 URL arguments take a video URL on the server's host allowlist or a bare 11-character
-YouTube video id. A typical flow is `search`, then `get_info` or `list_subtitles`, then
-`get_transcript`, paging with `next_offset`. A failed call says what went wrong and what
+YouTube video id. A typical flow is `search_videos`, then `get_info` or `list_subtitles`, then
+`get_video_transcript`, paging with `next_offset`. A failed call says what went wrong and what
 to try next: an unavailable or nonexistent video, for example, comes back as an error
 carrying yt-dlp's reason, not as empty metadata. Every input and output field is
 specified in [docs/CONTRACT.md](docs/CONTRACT.md) §5, every error in §6.

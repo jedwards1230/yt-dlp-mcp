@@ -108,11 +108,11 @@ against a public video with manual English subtitles and automatic captions:
 | `image` | UID 65532, `yt-dlp --version` equals the `requirements.txt` pin (and the server's startup log agrees), Deno present |
 | `healthz`, `auth_required` | `/healthz` is open; `/mcp` without the token answers `401` |
 | `tools_list` | exactly the four tools, all read-only |
-| `search`, `get_info`, `list_subtitles` | real results with the documented shape; a `youtu.be` link resolves to the same video; only the original automatic track is listed by default |
-| `get_transcript_manual` | two pages via `next_offset`, the timestamped page matches the plain one line for line, defaults resolve to the manual English track |
-| `get_transcript_auto` | the original automatic track has no consecutive duplicate lines and no markup |
+| `search_videos`, `get_info`, `list_subtitles` | real results with the documented shape; a `youtu.be` link resolves to the same video; only the original automatic track is listed by default |
+| `get_video_transcript_manual` | two pages via `next_offset`, the timestamped page matches the plain one line for line, defaults resolve to the manual English track |
+| `get_video_transcript_auto` | the original automatic track has no consecutive duplicate lines and no markup |
 | `named_manual_track` | on a second video, whose only manual English track is a named track (`en-<track id>`): every listed code, translations included, passes `ValidateLang` and none is `unrequestable`; the hint names that track; requesting it by its full code and the default `lang=en` call both return it |
-| `unavailable_video` | `get_info`, `list_subtitles` and `get_transcript` on an id that does not exist each fail with `video "<id>" is unavailable: …` |
+| `unavailable_video` | `get_info`, `list_subtitles` and `get_video_transcript` on an id that does not exist each fail with `video "<id>" is unavailable: …` |
 | `ssrf_rejected_before_exec` | disallowed hosts, an IP address, a non-default port, an IPv6 literal and a trailing dot are rejected, and yt-dlp never ran for them |
 | `argv_invariants` | every yt-dlp command line in the debug log ends with `--` and the target and carries the read-only flags |
 
@@ -132,7 +132,7 @@ of these tests breaks an invariant, not just a test.
 | 3 | Never a shell | `TestNoShell`, `TestArgvSafety`, `TestValidateLang` (`internal/ytdlp/runner_test.go`); `argv_invariants` in `TestLiveSmoke` | shell interpretation of a query or URL, a target that is not the single argument after a final `--`, a `--sub-langs` value that is a regex or `all` |
 | 4 | Bounded output | `TestOutputCapStopsProcess`, `TestStderrTailBounded`, `TestSubtitleFileCap`, `TestTimeoutCoversSlotWait`, `TestConcurrencyLimit`, `TestBusy` (`internal/ytdlp/runner_test.go`); `TestTimeoutKillsProcessGroup`, `TestRunKillsLeftoverChildren` (`internal/ytdlp/runner_unix_test.go`); `TestPaginate`, `TestPaginateCountsBytes` (`internal/transcript/transcript_test.go`); `TestGetTranscriptTool`, `TestSearchTool`, `TestDescriptionTruncation`, `TestListSubtitlesTool` (`internal/mcpserver/server_test.go`); `TestTranscriptCacheByteBudget` (`internal/mcpserver/cache_test.go`) | an uncapped buffer, a timeout that restarts after the slot wait, a JavaScript child that outlives its call (on a timeout or after yt-dlp exits), more concurrent runs than slots, an unpaginated or unclamped response, a page budget counted in characters, an unbounded transcript cache |
 | 5 | The token stays put | `TestChildEnvSanitized` (`internal/ytdlp/runner_test.go`); `TestBearerAuth`, `TestHealthz` (`internal/mcpserver/http_test.go`); `TestInvalid` (`internal/config/config_test.go`) | the token in yt-dlp's environment or a `401` body, `/healthz` behind auth, a token flag |
-| 6 | Every listed code is requestable | `TestListSubtitlesCodesRequestable`, `TestNamedTracksEndToEnd` (`internal/mcpserver/server_test.go`); `TestYouTubeKeysAccepted` (`internal/ytdlp/runner_test.go`); `named_manual_track` in `TestLiveSmoke` | a `list_subtitles` code or hint that `get_transcript` rejects, a YouTube track key `ValidateLang` refuses, a named track the `--sub-langs` pattern misses |
+| 6 | Every listed code is requestable | `TestListSubtitlesCodesRequestable`, `TestNamedTracksEndToEnd` (`internal/mcpserver/server_test.go`); `TestYouTubeKeysAccepted` (`internal/ytdlp/runner_test.go`); `named_manual_track` in `TestLiveSmoke` | a `list_subtitles` code or hint that `get_video_transcript` rejects, a YouTube track key `ValidateLang` refuses, a named track the `--sub-langs` pattern misses |
 
 ## Explicitly avoid
 

@@ -42,7 +42,7 @@ answers `404`.
   older client a disconnect does not cancel the call; it runs until yt-dlp finishes or
   `YTDLP_MCP_TIMEOUT` expires (§7).
 - **Identity.** `initialize` reports `serverInfo.name` `yt-dlp-mcp` and the build
-  version, and `instructions` describe the search, info, transcript flow.
+  version, and `instructions` describe the `search_videos`, `get_info`, `get_video_transcript` flow.
 - **Shutdown.** On `SIGTERM` or `SIGINT` the server stops accepting connections and
   gives in-flight calls 25 s, then closes the remaining connections, which cancels
   their calls on the terms of **Disconnects** above. Enforced by
@@ -86,7 +86,7 @@ percent-encoded or non-ASCII hosts, and any whitespace, control character or bac
 YouTube URLs (`watch?v=`, `youtu.be/`, `/shorts/`, `/embed/`, `/live/`, `/v/`, `/e/`)
 are canonicalized to `https://www.youtube.com/watch?v=<id>`; playlist and channel URLs
 are rejected. YouTube inputs therefore need `www.youtube.com` on the allowlist, and so
-does `search` (§5.1). Other hosts are rebuilt from their parsed scheme, host, path and
+does `search_videos` (§5.1). Other hosts are rebuilt from their parsed scheme, host, path and
 query, without userinfo, port or fragment. yt-dlp never receives the raw input.
 
 Enforced by `TestResolveAccepts`, `TestResolveRejects`, `TestResolveCustomAllowlist`,
@@ -96,8 +96,11 @@ that yt-dlp never starts for a rejected URL.
 
 ## §5 Tools
 
-Exactly four tools. All are annotated read-only, non-destructive, idempotent and
-open-world, and declare an output schema. A successful result carries
+Exactly four tools. Their names avoid generic verbs such as a bare `search` or
+`get_transcript`, which other MCP servers also use, so they stay unique behind a
+gateway that does not prefix tool names (`search_videos` and `get_video_transcript`
+were `search` and `get_transcript` before v0.2.0). All are annotated read-only,
+non-destructive, idempotent and open-world, and declare an output schema. A successful result carries
 `structuredContent` and the same JSON as one text item. Input schemas carry the defaults
 and enums below; the SDK validates arguments against them (enums are case-sensitive)
 before a handler runs. Pinned by `TestToolList`
@@ -110,7 +113,7 @@ contains anything shaped like an HTML tag, since some MCP gateways reject HTML-l
 text in descriptions. Placeholders are written in braces, such as `{lang}-{track id}`.
 Pinned by `TestNoHTMLLikeText` (`internal/mcpserver/server_test.go`).
 
-### §5.1 `search`
+### §5.1 `search_videos`
 
 | Input | Type | Default | Rules |
 |---|---|---|---|
@@ -157,10 +160,10 @@ flagged `original: true`) and `automatic_omitted` counts the rest; when the site
 no original track, every automatic track is listed. Both lists are always arrays, never
 null. Manual codes include YouTube's named tracks (`en-eEY6OEpapPo`, see §5.4).
 
-Every code in `manual`, `automatic` and `hint` is accepted as `get_transcript`'s `lang`.
-A code the site reports that `get_transcript` could not request (one that fails the
+Every code in `manual`, `automatic` and `hint` is accepted as `get_video_transcript`'s `lang`.
+A code the site reports that `get_video_transcript` could not request (one that fails the
 §5.4 `lang` rule) is listed under `unrequestable` instead, which YouTube never needs.
-`hint` suggests `get_transcript` arguments: the manual track in the video's spoken
+`hint` suggests `get_video_transcript` arguments: the manual track in the video's spoken
 language, else English, else the first, and the original automatic track. Enforced by
 `TestListSubtitlesTool`, `TestListSubtitlesCodesRequestable` (a property test over
 random track codes), `TestNamedTracksEndToEnd`, `TestPreferredManual`
@@ -168,7 +171,7 @@ random track codes), `TestNamedTracksEndToEnd`, `TestPreferredManual`
 (`internal/ytdlp/runner_test.go`); against real YouTube, by the `named_manual_track`
 subtest of `TestLiveSmoke`.
 
-### §5.4 `get_transcript`
+### §5.4 `get_video_transcript`
 
 | Input | Type | Default | Rules |
 |---|---|---|---|
@@ -228,7 +231,7 @@ around them may improve, so the named tests pin the parts an agent relies on.
 | host not allowed | `host "example.com" is not allowed; allowed hosts: …` | `TestResolveRejects` |
 | not a URL or id | `"…" is not an http(s) URL or an 11-character YouTube video id` | `TestResolveRejects` |
 | playlist or channel URL | `could not find a video id in "…"; pass a single-video URL …` | `TestResolveRejects` |
-| `search` without YouTube | `search uses YouTube, but www.youtube.com is not on this server's allowed host list` | `TestSearchNeedsYouTubeAllowed` |
+| `search_videos` without YouTube | `search_videos uses YouTube, but www.youtube.com is not on this server's allowed host list` | `TestSearchNeedsYouTubeAllowed` |
 | bad query | `query is required`, `query is N characters; the limit is 200`, `query must not contain control characters or newlines` | `TestSearchTool` |
 | bad language | `language "…" is not a subtitle language code like "en", "pt-BR", "en-orig" or "en-eEY6OEpapPo"; call list_subtitles for the codes this video has` | `TestValidateLang`, `TestGetTranscriptErrors` |
 | video unavailable (removed, private, never existed) | `video "<id>" is unavailable: <reason>` (`the video is unavailable: …` when yt-dlp reported no id), from every URL tool. The reason is yt-dlp's last `ERROR:` line, else its last extractor warning, else `yt-dlp found no title, channel or other metadata for it; it may be private, removed or never have existed` | `TestUnavailableVideo`, `TestDecodeInfoUnavailable`, `TestUnavailableReason`, `TestUnavailableVideoTools`; live: `unavailable_video` in `TestLiveSmoke` |
@@ -259,14 +262,14 @@ the live subtest, `test/live/live_test.go`.
   `--no-cache-dir`, `--no-cookies`, `--no-cookies-from-browser`, `--color never`,
   `--no-progress`. With `--skip-download` (added by every operation) these are the
   read-only set pinned by `TestReadOnlyFlags`.
-- **Per operation** (`internal/ytdlp/ops.go`): `search` adds `--flat-playlist
+- **Per operation** (`internal/ytdlp/ops.go`): `search_videos` adds `--flat-playlist
   --skip-download` and one `-O` template. Single-video operations add `--no-playlist
   --playlist-items 1 --skip-download --ignore-no-formats-error` and `-O` field-selection
   templates that keep stdout to a few KB. `--ignore-no-formats-error` keeps the metadata
   of a video with no downloadable formats, but also makes yt-dlp report an unavailable
   video with exit status 0 and a placeholder record; the server recognizes that record
   (no id, or no title, channel or uploader of the extractor's own) and returns the §6
-  "unavailable" error instead. `get_transcript` also adds `--no-simulate` (`-O` implies
+  "unavailable" error instead. `get_video_transcript` also adds `--no-simulate` (`-O` implies
   `--simulate`, which would skip writing subtitles),
   `--extractor-args youtube:skip=translated_subs`, `--write-subs` and/or
   `--write-auto-subs`, `--sub-langs`, `--sub-format json3/vtt/srt`, `-P <scratch dir>`

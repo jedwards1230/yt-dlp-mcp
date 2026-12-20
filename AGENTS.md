@@ -4,8 +4,8 @@
 
 Guidance for coding agents working in this repository.
 
-**yt-dlp-mcp** is a read-only MCP server: four tools (`search`, `get_info`,
-`list_subtitles`, `get_transcript`) over streamable HTTP, each answered by running the
+**yt-dlp-mcp** is a read-only MCP server: four tools (`search_videos`, `get_info`,
+`list_subtitles`, `get_video_transcript`) over streamable HTTP, each answered by running the
 `yt-dlp` executable with a locked-down argv and trimming what it prints or writes. yt-dlp
 fetches almost any URL and runs a JavaScript runtime, so the design treats it as
 untrusted machinery: a host allowlist in front, a fixed flag set, hard limits behind.
@@ -58,7 +58,7 @@ Which tests enforce each one, and what a break would look like:
 5. **The token stays put.** It never reaches the yt-dlp environment or a response, it
    cannot be passed as a flag, and `/healthz` stays unauthenticated.
 6. **Every listed code is requestable.** Each code `list_subtitles` returns in `manual`,
-   `automatic` or `hint` passes `ValidateLang`, so `get_transcript` accepts it; any other
+   `automatic` or `hint` passes `ValidateLang`, so `get_video_transcript` accepts it; any other
    goes to `unrequestable`.
 
 ## Gotchas
@@ -100,7 +100,7 @@ Which tests enforce each one, and what a break would look like:
 - **The live test hides from `go test ./...`** (`//go:build live`), but Lint compiles
   it via `go vet -tags live` and golangci-lint, so a break there fails Lint, not Test.
 - **`www.youtube.com` must stay on any custom allowlist.** Every YouTube input (short
-  links and bare ids too) is canonicalized to it and `search` requires it.
+  links and bare ids too) is canonicalized to it and `search_videos` requires it.
 
 ## Where knowledge goes
 
