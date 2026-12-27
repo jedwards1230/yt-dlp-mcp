@@ -180,11 +180,18 @@ func TestTranscriptAsksForChapters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if args := argv(); !slices.ContainsFunc(args, func(a string) bool { return strings.HasPrefix(a, "%(.{") && strings.Contains(a, ",chapters") }) {
+	asks := func(a string) bool { return strings.HasPrefix(a, "%(.{") && strings.Contains(a, ",chapters") }
+	if args := argv(); !slices.ContainsFunc(args, asks) {
 		t.Errorf("no template asks for the chapters: %q", args)
 	}
 	if len(f.Info.Chapters) != 2 {
 		t.Errorf("chapters = %+v, want 2", f.Info.Chapters)
+	}
+	if _, _, err := r.Subtitles(t.Context(), manualURL); err != nil {
+		t.Fatal(err)
+	}
+	if args := argv(); slices.ContainsFunc(args, asks) {
+		t.Errorf("listing the subtitles asks for chapters it never returns: %q", args)
 	}
 }
 

@@ -22,9 +22,11 @@ import (
 const (
 	searchTemplate = "%(.{id,title,url,channel,channel_id,duration,view_count,live_status})j"
 	infoTemplate   = "%(.{id,title,fulltitle,channel,channel_id,channel_url,uploader,uploader_id,duration,upload_date,release_date,timestamp,description,chapters,view_count,like_count,comment_count,tags,categories,webpage_url,live_status,availability,language,age_limit})j"
-	briefTemplate  = "%(.{id,title,fulltitle,channel,uploader,webpage_url,language,duration,chapters})j"
-	manualKeys     = "%(subtitles)l"
-	autoKeys       = "%(automatic_captions)l"
+	briefTemplate  = "%(.{id,title,fulltitle,channel,uploader,webpage_url,language,duration})j"
+	// A transcript run also answers for the chapters, so showing both takes one run.
+	transcriptTemplate = "%(.{id,title,fulltitle,channel,uploader,webpage_url,language,duration,chapters})j"
+	manualKeys         = "%(subtitles)l"
+	autoKeys           = "%(automatic_captions)l"
 	// The {name,ext} pair (not {name} alone) keeps every element non-empty:
 	// yt-dlp's traversal drops empty dicts, which would misalign names with
 	// keys for tracks that have no display name.
@@ -288,7 +290,7 @@ func (r *Runner) Transcript(ctx context.Context, target, lang string, src Source
 	if src != SourceAny && src != SourceManual && src != SourceAutomatic {
 		return out, &Error{Kind: KindInvalid, Msg: fmt.Sprintf("source %q is not one of \"manual\", \"auto\" or empty", src)}
 	}
-	templates := []string{briefTemplate, manualKeys, autoKeys}
+	templates := []string{transcriptTemplate, manualKeys, autoKeys}
 	build := func(dir string) []string {
 		args := slices.Clone(singleVideoArgs)
 		args = append(args,
