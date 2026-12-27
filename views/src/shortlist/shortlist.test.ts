@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { showState } from "../shared/dom.ts";
 import type { Host } from "../shared/host.ts";
 import { fakeHost, page, settle, type FakeHost } from "../shared/testing.ts";
 import { ask, details, facts, lengthLabel, pager, parseSearch } from "./model.ts";
@@ -103,6 +104,34 @@ test("opening rows quickly never takes more than two slots, and passed-by rows a
     await settle();
   }
   assert.deepEqual(host.calls.map((call) => String(call.args.url).at(-1)), ["1", "2", "4"]);
+});
+
+test("a lookup that ends after a newer search leaves the new page alone", async () => {
+  const finish: (() => void)[] = [];
+  const callTool = () => new Promise((resolve) => finish.push(() => resolve({ upload_date: "2026-02-11" })));
+  const { root, host } = open(search(video(1), video(2)), { callTool });
+  for (const n of [1, 2]) press(root, `tsampleSd00${n}`);
+  drawShortlist(root, search(video(4)), host);
+  press(root, "tsampleSd004");
+  await settle();
+  assert.equal(host.calls.length, 2); // the limit holds across searches
+  while (finish.length) {
+    finish.shift()?.();
+    await settle();
+    assert.doesNotMatch(text(root), /Sourdough [12]/);
+  }
+  assert.deepEqual(host.calls.map((call) => String(call.args.url).at(-1)), ["1", "2", "4"]);
+  assert.match(text(root), /Sourdough 4[\s\S]*Uploaded Feb 11, 2026/);
+});
+
+test("a lookup that ends after a failed search leaves the error alone", async () => {
+  let finish = (): void => {};
+  const { root } = open(search(video(1)), { callTool: () => new Promise((resolve) => (finish = () => resolve({}))) });
+  press(root, "tsampleSd001");
+  showState(root, "The search didn't work");
+  finish();
+  await settle();
+  assert.equal(text(root), "The search didn't work");
 });
 
 test("failed details say why and can be tried again", async () => {

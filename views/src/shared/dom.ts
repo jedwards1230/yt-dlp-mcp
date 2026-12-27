@@ -25,13 +25,23 @@ function kept(children: Child[]): (Node | string)[] {
     .map((child) => (child instanceof Node ? child : String(child)));
 }
 
+/** Who drew what a root shows now. */
+const owners = new WeakMap<HTMLElement, object>();
+
 /**
  * Draws `view` into `root` and returns a function that draws it again. Focus
  * stays on the element with the same `data-k`; when that one is gone, it moves
  * to the one named by the old element's `data-k-next`.
+ *
+ * A chat can run the tool again while a page is open. Once something newer has
+ * drawn into `root`, drawing again does nothing, so an answer that arrives late
+ * for the old view can't cover the new one.
  */
 export function mount(root: HTMLElement, view: () => Child[]): () => void {
+  const self = {};
+  owners.set(root, self);
   const draw = (): void => {
+    if (owners.get(root) !== self) return;
     const active = document.activeElement;
     const focused = active instanceof HTMLElement && root.contains(active) ? active.dataset : undefined;
     root.replaceChildren(...kept(view()));
@@ -49,6 +59,7 @@ export function mount(root: HTMLElement, view: () => Child[]): () => void {
 
 /** Fills the page with one short message, for when there is nothing else to show. */
 export function showState(root: HTMLElement, title: string, detail?: string, tone: "plain" | "error" = "plain"): void {
+  owners.set(root, {});
   root.replaceChildren(
     el("div", { class: `state ${tone}`, role: tone === "error" ? "alert" : "status" }, el("p", {}, title), detail ? el("p", { class: "muted sm" }, detail) : null),
   );

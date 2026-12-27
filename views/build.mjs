@@ -17,6 +17,9 @@ for (const page of readdirSync(here).filter((name) => name.endsWith(".html"))) {
     plugins: [viteSingleFile()],
     build: {
       target: "es2020",
+      // New enough for light-dark(). For older targets it is rewritten to follow
+      // the computer's setting, which is wrong when the chat uses the other theme.
+      cssTarget: ["chrome123", "firefox120", "safari17.5"],
       outDir,
       // views.go and the other apps live there too.
       emptyOutDir: false,

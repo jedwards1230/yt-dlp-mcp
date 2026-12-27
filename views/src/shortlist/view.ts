@@ -10,6 +10,8 @@ import { ask, details, facts, lengthLabel, PAGE_SIZE, pager, parseSearch, type V
 
 /** Two of the server's four yt-dlp slots (its default), so the model's own calls still get through. */
 const INFO_CALLS = 2;
+// One for the page, not one per search, or a new search would add its own two on top.
+const queue = createQueue(INFO_CALLS);
 
 type Info = { state: "loading" } | { state: "ready"; line: string } | { state: "failed"; reason: string };
 
@@ -25,7 +27,6 @@ export function drawShortlist(root: HTMLElement, result: unknown, host: Host): b
 
   const kept = new Set<string>();
   const infos = new Map<string, Info>();
-  const queue = createQueue(INFO_CALLS);
   const pictures = new Map<string, HTMLElement>();
   let page = 0;
   let openId: string | undefined;
@@ -52,7 +53,7 @@ export function drawShortlist(root: HTMLElement, result: unknown, host: Host): b
     try {
       const info = await queue(
         () => host.callTool("get_info", { url }),
-        () => openId === video.id,
+        () => openId === video.id && root.contains(status),
       );
       if (info === undefined && openId !== video.id) infos.delete(video.id);
       else infos.set(video.id, { state: "ready", line: details(info) });

@@ -52,6 +52,8 @@ Connect any client that supports MCP Apps, such as `examples/basic-host` in
 - Assume a sandbox that allows scripts and nothing else: submitting a `<form>` does nothing,
   browser storage and cookies throw, and `alert`, `confirm`, `prompt` and pop-ups are blocked.
   Use plain buttons, and open links through the client.
+- The tool can run again while a page is open. Redraw through `mount`, which ignores a late
+  answer for a page that has been replaced.
 - Use no `vh` units: the client sizes the frame to the page. Stay under 1000 px high and work
   at 390 px wide.
 

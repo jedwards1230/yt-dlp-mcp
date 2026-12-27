@@ -38,6 +38,11 @@ func TestPages(t *testing.T) {
 			if len(styles) == 0 {
 				t.Fatal("no inlined styles")
 			}
+			// An older cssTarget in views/build.mjs rewrites light-dark() to follow
+			// the computer's setting instead of the chat's theme.
+			if !strings.Contains(html, "light-dark(") || strings.Contains(html, "lightningcss-light") {
+				t.Error("light-dark() was rewritten: colors no longer follow the chat's theme")
+			}
 			for _, s := range styles {
 				if m := viewportRe.FindString(s[1]); m != "" {
 					t.Errorf("uses a viewport height unit (…%s)", m)
