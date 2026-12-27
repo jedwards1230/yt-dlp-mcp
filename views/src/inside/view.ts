@@ -134,6 +134,7 @@ export function drawInside(root: HTMLElement, result: unknown, host: Host): bool
     const { back, next } = pager(page, chapters.length, PAGE_SIZE);
     return [
       el("ul", { class: chapters.some(({ start }) => start >= 3600) ? "chapters hours" : "chapters", "aria-label": "Chapters" }, ...chapters.slice(from, from + PAGE_SIZE).map((chapter, i) => row(chapter, from + i))),
+      info.moreChapters && !next && el("p", { class: "muted sm" }, `Only the first ${chapters.length} chapters are listed.`),
       (back || next || info.description) &&
         el(
           "div",

@@ -116,6 +116,38 @@ type chapterOut struct {
 	Title        string `json:"title"`
 }
 
+// chaptersOut bounds what the site sent: the number of chapters, reported by
+// truncated, and the length of each title.
+func chaptersOut(chapters []ytdlp.Chapter) (out []chapterOut, truncated bool) {
+	if len(chapters) > maxChapters {
+		chapters, truncated = chapters[:maxChapters], true
+	}
+	for _, c := range chapters {
+		st := chapterSecond(c.StartTime)
+		out = append(out, chapterOut{
+			Start:        transcript.FormatTimestamp(time.Duration(st) * time.Second),
+			StartSeconds: st,
+			EndSeconds:   chapterSecond(c.EndTime),
+			Title:        clipRunes(c.Title, maxChapterTitle),
+		})
+	}
+	return out, truncated
+}
+
+// chapterSecond rounds a chapter's time to a second that also fits a
+// time.Duration, whatever the site sent.
+func chapterSecond(f float64) int64 {
+	return int64(math.Round(min(max(f, 0), maxChapterSecond)))
+}
+
+// clipRunes cuts text to at most limit characters, the last one an ellipsis.
+func clipRunes(text string, limit int) string {
+	if utf8.RuneCountInString(text) <= limit {
+		return text
+	}
+	return string([]rune(text)[:limit-1]) + "…"
+}
+
 type getInfoOutput struct {
 	ID                   string       `json:"id"`
 	Title                string       `json:"title"`
@@ -138,6 +170,7 @@ type getInfoOutput struct {
 	DescriptionTruncated bool         `json:"description_truncated"`
 	DescriptionLength    int          `json:"description_length" jsonschema:"length of the full description in characters"`
 	Chapters             []chapterOut `json:"chapters,omitempty"`
+	ChaptersTruncated    bool         `json:"chapters_truncated,omitempty" jsonschema:"the video has more chapters than listed here"`
 	Categories           []string     `json:"categories,omitempty"`
 	Tags                 []string     `json:"tags,omitempty"`
 	HasSubtitles         bool         `json:"has_subtitles" jsonschema:"manual (uploaded) subtitles exist"`
@@ -202,15 +235,7 @@ func (s *server) runInfo(ctx context.Context, tool string, in getInfoInput) (out
 		out.Description = string([]rune(info.Description)[:descriptionLimit])
 		out.DescriptionTruncated = true
 	}
-	for _, c := range info.Chapters {
-		st := int64(math.Round(c.StartTime))
-		out.Chapters = append(out.Chapters, chapterOut{
-			Start:        transcript.FormatTimestamp(time.Duration(st) * time.Second),
-			StartSeconds: st,
-			EndSeconds:   int64(math.Round(c.EndTime)),
-			Title:        c.Title,
-		})
-	}
+	out.Chapters, out.ChaptersTruncated = chaptersOut(info.Chapters)
 	if in.IncludeTags {
 		out.Tags = info.Tags
 	}
@@ -377,6 +402,8 @@ type cachedTranscript struct {
 	automatic, translated     bool
 	format                    transcript.Format
 	segments                  []transcript.Segment
+	chapters                  []chapterOut
+	chaptersTruncated         bool
 	channel                   string
 	duration                  *float64
 	otherTracks               bool // set with an error: the video has captions, but not the ones asked for
@@ -390,28 +417,65 @@ func (t *cachedTranscript) source() string {
 	return "manual"
 }
 
-// transcriptKey is the cache key of a transcript: all that decides its text.
+// transcriptKey is the cache key of the track that lang and src ask for.
 func transcriptKey(target urlguard.Target, lang string, src ytdlp.Source) string {
 	return target.URL + "\x00" + lang + "\x00" + string(src)
 }
 
-func (s *server) getTranscript(ctx context.Context, _ *mcp.CallToolRequest, in getTranscriptInput) (_ *mcp.CallToolResult, out getTranscriptOutput, err error) {
+func (s *server) getTranscript(ctx context.Context, _ *mcp.CallToolRequest, in getTranscriptInput) (*mcp.CallToolResult, getTranscriptOutput, error) {
+	out, _, err := s.runTranscript(ctx, "get_video_transcript", in)
+	return nil, out, err
+}
+
+type showTranscriptInput struct {
+	URL    string `json:"url" jsonschema:"video URL (http/https on the server's allowed hosts) or a bare 11-character YouTube video id"`
+	Lang   string `json:"lang,omitempty" jsonschema:"subtitle language code from list_subtitles, e.g. en, pt-BR, en-orig, en-eEY6OEpapPo"`
+	Source string `json:"source,omitempty" jsonschema:"any (manual track if present, else automatic captions), manual, or auto"`
+}
+
+type showTranscriptOutput struct {
+	getTranscriptOutput
+	Chapters          []chapterOut `json:"chapters,omitempty"`
+	ChaptersTruncated bool         `json:"chapters_truncated,omitempty"`
+}
+
+// showTranscript is the first timed page of getTranscript for the reader app,
+// which reads the rest itself through get_video_transcript.
+func (s *server) showTranscript(ctx context.Context, _ *mcp.CallToolRequest, in showTranscriptInput) (*mcp.CallToolResult, showTranscriptOutput, error) {
+	page, t, err := s.runTranscript(ctx, "show_transcript", getTranscriptInput{
+		URL: in.URL, Lang: in.Lang, Source: in.Source, Timestamps: true, Limit: showTranscriptPage,
+	})
+	if err != nil {
+		return nil, showTranscriptOutput{}, err
+	}
+	if page.HasMore {
+		// The app asks for the rest by the track it was shown, which need not be how this call named it.
+		if target, err := s.allow.Resolve(page.URL); err == nil {
+			s.cache.put(transcriptKey(target, page.Lang, ytdlp.Source(page.Source)), t)
+		}
+	}
+	return nil, showTranscriptOutput{getTranscriptOutput: page, Chapters: t.chapters, ChaptersTruncated: t.chaptersTruncated}, nil
+}
+
+// runTranscript returns one page of a transcript and the whole of it, which is
+// shared with the cache and must not be changed.
+func (s *server) runTranscript(ctx context.Context, tool string, in getTranscriptInput) (out getTranscriptOutput, t *cachedTranscript, err error) {
 	start := time.Now()
 	var target urlguard.Target
 	cached := false
 	defer func() {
-		s.logCall("get_video_transcript", start, err, "target", target.URL, "cached", cached, "offset", in.Offset)
+		s.logCall(tool, start, err, "target", target.URL, "cached", cached, "offset", in.Offset)
 	}()
 
 	if target, err = s.allow.Resolve(in.URL); err != nil {
-		return nil, out, err
+		return out, nil, err
 	}
 	lang := strings.TrimSpace(in.Lang)
 	if lang == "" {
 		lang = defaultLang
 	}
 	if err := ytdlp.ValidateLang(lang); err != nil {
-		return nil, out, err
+		return out, nil, err
 	}
 	var src ytdlp.Source
 	switch strings.ToLower(strings.TrimSpace(in.Source)) {
@@ -422,33 +486,31 @@ func (s *server) getTranscript(ctx context.Context, _ *mcp.CallToolRequest, in g
 	case "auto":
 		src = ytdlp.SourceAutomatic
 	default:
-		return nil, out, fmt.Errorf("source %q is not one of any, manual, auto", in.Source)
+		return out, nil, fmt.Errorf("source %q is not one of any, manual, auto", in.Source)
 	}
 	if in.Offset < 0 {
-		return nil, out, fmt.Errorf("offset %d is negative; start at 0", in.Offset)
+		return out, nil, fmt.Errorf("offset %d is negative; start at 0", in.Offset)
 	}
 	limit := clamp(in.Limit, defaultTranscriptPage, 1, maxTranscriptPage)
 
 	key := transcriptKey(target, lang, src)
-	t, ok := s.cache.get(key)
-	cached = ok
-	if !ok {
+	if t, cached = s.cache.get(key); !cached {
 		if t, err = s.fetchTranscript(ctx, target, lang, src); err != nil {
-			return nil, out, err
+			return out, nil, err
 		}
 		s.cache.put(key, t)
 	}
 
 	page, err := transcript.Paginate(t.segments, in.Offset, limit, maxPageBytes, in.Timestamps)
 	if err != nil {
-		return nil, out, err
+		return out, nil, err
 	}
-	return nil, getTranscriptOutput{
+	return getTranscriptOutput{
 		VideoID: t.videoID, Title: t.title, URL: t.url, Lang: t.lang, Source: t.source(),
 		AutoTranslated: t.translated, Format: string(t.format),
 		Offset: page.Offset, Returned: page.Returned, TotalSegments: page.Total,
 		NextOffset: page.NextOffset, HasMore: page.HasMore, Text: page.Text,
-	}, nil
+	}, t, nil
 }
 
 var errEmptyTrack = errors.New("contains no text")
@@ -477,6 +539,7 @@ func (s *server) fetchTranscript(ctx context.Context, target urlguard.Target, la
 		return t, fmt.Errorf("the %s subtitle track exists but %w", lang, errEmptyTrack)
 	}
 	t.lang, t.automatic, t.format, t.segments = f.Lang, f.Automatic, f.Format, segs
+	t.chapters, t.chaptersTruncated = chaptersOut(f.Info.Chapters)
 	if orig := f.Tracks.OriginalAutomatic(); f.Automatic && orig != "" {
 		spoken := strings.TrimSuffix(orig, "-orig")
 		t.translated = lang != orig && lang != spoken

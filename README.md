@@ -20,6 +20,7 @@ inside, and as a Helm chart.
 | `get_video_transcript` | Subtitles as clean, de-duplicated plain text, optionally timestamped, paginated by caption line with `next_offset` and `has_more`. A manual track in `lang` wins over automatic captions, including YouTube's named tracks such as `en-eEY6OEpapPo`. |
 | `show_video_search` | The same search as `search_videos`, 8 videos unless asked for more, shown to the user as a [list to pick from](#apps). |
 | `show_video_info` | The same metadata as `get_info`, with the whole description, shown to the user as a [page about the video](#apps). |
+| `show_transcript` | A transcript with times and chapter names, shown to the user as a [page to read and search](#apps). The result itself holds the first 200 caption lines. |
 
 URL arguments take a video URL on the server's host allowlist or a bare 11-character
 YouTube video id. A typical flow is `search_videos`, then `get_info` or `list_subtitles`, then
@@ -37,9 +38,14 @@ good ones and send them back to the chat in one message. In any other client the
 returns the same results as text, like `search_videos`.
 
 `show_video_info` opens a page about one video: its picture, counts, description and
-chapters. Opening a chapter quotes how it starts, and offers to summarize that part in the
-chat or to play the video from there. A video without chapters shows its description and
+chapters. Opening a chapter quotes how it starts, and offers to ask about that part in
+the chat or to play the video from there. A video without chapters shows its description and
 offers a summary of the whole.
+
+`show_transcript` opens a page to read a video instead of watching it, with chapter names, a
+time on every paragraph and a search over everything that is said. Pick a paragraph to ask
+about it in the chat or to play the video from there. The page loads the text bit by bit
+and says when the captions are automatic or a machine translation.
 
 The thumbnails are loaded by the user's own client from YouTube's image server,
 `i.ytimg.com`, which is the only outside address the pages may reach. The server itself

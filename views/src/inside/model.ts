@@ -22,6 +22,8 @@ export interface Info {
   live?: string;
   description?: string;
   chapters: Chapter[];
+  /** The video has more chapters than the server lists. */
+  moreChapters: boolean;
   hasCaptions: boolean;
   /** The language to ask the captions in, so a quote is what was said and not a translation. */
   lang: string;
@@ -49,6 +51,7 @@ export function parseInfo(result: unknown): Info | undefined {
     live: text(result.live_status),
     description: text(result.description)?.trim(),
     chapters: parseChapters(result.chapters, count(result.duration_seconds)),
+    moreChapters: result.chapters_truncated === true,
     hasCaptions: result.has_subtitles === true || result.has_automatic_captions === true,
     lang: captionLang(result),
   };

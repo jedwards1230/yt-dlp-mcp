@@ -43,6 +43,12 @@ var momentsApp = app{
 	imageHosts:  []string{"https://i.ytimg.com"},
 }
 
+var readerApp = app{
+	name:        "reader",
+	title:       "Read the transcript",
+	description: "One video's transcript to read and search. The user picks a part to ask about, or plays the video from there.",
+}
+
 func (a app) uri() string { return "ui://yt-dlp-mcp/" + a.name }
 
 // toolMeta links a tool to the app. A host opens the app on every call of that

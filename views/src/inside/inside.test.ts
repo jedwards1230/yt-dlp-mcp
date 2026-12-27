@@ -56,6 +56,11 @@ test("parseInfo refuses other shapes and leaves out what was not reported", () =
   assert.deepEqual([bare.title, bare.facts, bare.chapters, bare.hasCaptions, bare.description], ["Untitled video", [], [], false, undefined]);
 });
 
+test("chapters left out by the server are not passed over in silence", () => {
+  assert.match(text(open(info({ chapters_truncated: true })).root), /Only the first 3 chapters are listed/);
+  assert.doesNotMatch(text(open(info()).root), /Only the first/);
+});
+
 test("a chapter without a usable end runs to the next one or to the end of the video", () => {
   const ends = (over: Record<string, unknown>) => parseInfo(info(over))!.chapters.map((chapter) => chapter.end);
   const chapters = [{ start_seconds: 0, end_seconds: 0, title: "a" }, { start_seconds: 60, title: "b" }, "x", { title: "no start" }];

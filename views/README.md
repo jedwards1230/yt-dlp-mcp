@@ -30,7 +30,7 @@ YTDLP_MCP_YTDLP_PATH=$PWD/../internal/ytdlp/testdata/fake-yt-dlp \
 
 Connect any client that supports MCP Apps, such as `examples/basic-host` in
 [ext-apps](https://github.com/modelcontextprotocol/ext-apps), and call
-`show_video_search` or `show_video_info`.
+`show_video_search`, `show_video_info` or `show_transcript`.
 
 ## Layout
 

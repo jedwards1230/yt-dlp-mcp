@@ -1,7 +1,7 @@
-// Package mcpserver exposes the seven read-only yt-dlp tools (search_videos,
+// Package mcpserver exposes the eight read-only yt-dlp tools (search_videos,
 // show_video_search, get_info, show_video_info, list_subtitles,
-// get_video_transcript, show_video_moments) as an MCP server and serves it over
-// streamable HTTP.
+// get_video_transcript, show_transcript, show_video_moments) as an MCP server
+// and serves it over streamable HTTP.
 // search_videos and get_video_transcript name the video so they stay unique
 // beside other servers' generic search and get_transcript tools behind a
 // gateway that does not prefix tool names.
@@ -10,6 +10,8 @@
 // MCP App attached: a host that supports apps draws the result as a page the
 // user can act in. The app is a ui:// resource (see app and package views);
 // clients without app support get the same text result as from the plain tool.
+// show_transcript likewise shows the first page of a transcript in an app that
+// reads the rest by itself.
 // show_video_moments, which searches what several videos say, has an app too.
 //
 // Every URL argument is resolved through urlguard before ytdlp is called, and
@@ -47,6 +49,10 @@ const (
 	descriptionLimit      = 1500
 	defaultTranscriptPage = 500
 	maxTranscriptPage     = 2000
+	maxChapters           = 200
+	maxChapterTitle       = 200   // characters
+	maxChapterSecond      = 1e7   // about 115 days, far past any real video
+	showTranscriptPage    = 200   // enough to start reading; the reader app loads the rest
 	maxPageBytes          = 40000 // UTF-8 bytes of page text, not characters
 	defaultLang           = "en"
 )
@@ -93,6 +99,7 @@ const instructions = "Read-only access to online video metadata and transcripts 
 	"Typical flow: search_videos → get_info or list_subtitles → get_video_transcript, paginating with next_offset. " +
 	"When the user wants to choose from the results themselves, call show_video_search instead of search_videos. " +
 	"When the user wants to look at one video themselves, call show_video_info instead of get_info. " +
+	"When the user wants to read a transcript themselves, call show_transcript instead of get_video_transcript. " +
 	"When the user wants to find where one or more videos talk about something, call show_video_moments. " +
 	"Nothing is ever downloaded. URL arguments accept a video URL or a bare 11-character YouTube video id; " +
 	"only http(s) URLs on the server's host allowlist are accepted."
@@ -179,6 +186,22 @@ func New(opts Options) *mcp.Server {
 		),
 	}, s.getTranscript)
 
+	registerApp(srv, views.Source{Dir: opts.ViewsDir}, readerApp)
+	mcp.AddTool(srv, &mcp.Tool{
+		Meta: readerApp.toolMeta(),
+		Name: "show_transcript",
+		Description: "Show the user a video's transcript as a page to read, with times, chapter names and a search box, where they can ask you about a " +
+			"part or play the video from it. Call it when the user wants to read or search a transcript themselves, not for your own reading: " +
+			"get_video_transcript returns the same captions without showing anything. " +
+			fmt.Sprintf("Returns only the first %d caption lines, timestamped; the user can read all of them in the page. ", showTranscriptPage) +
+			"Tracks are chosen by `lang` and `source` as in get_video_transcript; pass the language spoken as `lang`, or the user may get a " +
+			"machine translation. Do not repeat the transcript in your reply.",
+		Annotations: readOnly("Show a transcript"),
+		InputSchema: inputSchema[showTranscriptInput](
+			map[string]any{"lang": defaultLang, "source": "any"},
+			map[string][]any{"source": {"any", "manual", "auto"}},
+		),
+	}, s.showTranscript)
 	registerApp(srv, views.Source{Dir: opts.ViewsDir}, momentsApp)
 	mcp.AddTool(srv, &mcp.Tool{
 		Meta: momentsApp.toolMeta(),

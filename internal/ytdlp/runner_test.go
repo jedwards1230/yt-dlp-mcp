@@ -170,6 +170,31 @@ func TestReadOnlyFlags(t *testing.T) {
 	}
 }
 
+// TestTranscriptAsksForChapters checks that one run answers for both the
+// captions and the chapters, so showing a transcript needs no second one. The
+// fake prints every field whatever the template asks for.
+func TestTranscriptAsksForChapters(t *testing.T) {
+	r := newRunner(t)
+	argv := recordArgv(t, r)
+	f, err := r.Transcript(t.Context(), manualURL, "en", SourceAny)
+	if err != nil {
+		t.Fatal(err)
+	}
+	asks := func(a string) bool { return strings.HasPrefix(a, "%(.{") && strings.Contains(a, ",chapters") }
+	if args := argv(); !slices.ContainsFunc(args, asks) {
+		t.Errorf("no template asks for the chapters: %q", args)
+	}
+	if len(f.Info.Chapters) != 2 {
+		t.Errorf("chapters = %+v, want 2", f.Info.Chapters)
+	}
+	if _, _, err := r.Subtitles(t.Context(), manualURL); err != nil {
+		t.Fatal(err)
+	}
+	if args := argv(); slices.ContainsFunc(args, asks) {
+		t.Errorf("listing the subtitles asks for chapters it never returns: %q", args)
+	}
+}
+
 // containsSeq reports whether seq appears in args as consecutive elements.
 func containsSeq(args, seq []string) bool {
 	for i := 0; i+len(seq) <= len(args); i++ {

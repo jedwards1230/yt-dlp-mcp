@@ -44,7 +44,7 @@ answers `404`.
   `YTDLP_MCP_TIMEOUT` expires (§7).
 - **Identity.** `initialize` reports `serverInfo.name` `yt-dlp-mcp` and the build
   version, and `instructions` describe the `search_videos`, `get_info`, `get_video_transcript` flow and
-  when to use `show_video_search` or `show_video_info` instead.
+  when to use `show_video_search`, `show_video_info` or `show_transcript` instead.
 - **Shutdown.** On `SIGTERM` or `SIGINT` the server stops accepting connections and
   gives in-flight calls 25 s, then closes the remaining connections, which cancels
   their calls on the terms of **Disconnects** above. Enforced by
@@ -99,7 +99,7 @@ that yt-dlp never starts for a rejected URL.
 
 ## §5 Tools
 
-Exactly six tools. Their names avoid generic verbs such as a bare `search` or
+Exactly seven tools. Their names avoid generic verbs such as a bare `search` or
 `get_transcript`, which other MCP servers also use, so they stay unique behind a
 gateway that does not prefix tool names (`search_videos` and `get_video_transcript`
 were `search` and `get_transcript` before v0.2.0). All are annotated read-only,
@@ -143,10 +143,12 @@ Output: `id`, `title`, `url`, `channel`, `channel_id`, `channel_url`, `channel_h
 `availability`, `language`, `age_limit`, `view_count`, `like_count`, `comment_count`,
 `description`, `description_truncated`, `description_length` (full length in
 characters), `chapters[]` of `start` (`mm:ss` or `hh:mm:ss`), `start_seconds`,
-`end_seconds`, `title`; `categories`, `tags`, `has_subtitles`, `subtitle_languages`
+`end_seconds`, `title` (at most 200 chapters, then `chapters_truncated` is true; titles are
+cut to 200 characters); `categories`, `tags`, `has_subtitles`, `subtitle_languages`
 (manual track codes), `has_automatic_captions`, `automatic_captions_original` (such as
 `en-orig`), `automatic_captions_count`. Enforced by `TestGetInfoTool`,
 `TestGetInfoErrors`, `TestDescriptionTruncation` (`internal/mcpserver/server_test.go`),
+`TestChaptersAreBounded` (`internal/mcpserver/apps_test.go`),
 `TestInfo` (`internal/ytdlp/runner_test.go`).
 
 ### §5.3 `list_subtitles`
@@ -242,6 +244,7 @@ results are the same either way.
 |---|---|---|---|---|
 | `shortlist` | `ui://yt-dlp-mcp/shortlist` | `show_video_search` | `get_info`, for a row the user opens, at most two at a time | thumbnails from `https://i.ytimg.com` |
 | `inside` | `ui://yt-dlp-mcp/inside` | `show_video_info` | `get_video_transcript`, once the user opens a chapter, one page at a time | the thumbnail from `https://i.ytimg.com` |
+| `reader` | `ui://yt-dlp-mcp/reader` | `show_transcript` | `get_video_transcript` for the next page, when the user nears the end of the text or searches, one page at a time | nothing |
 
 - **Link.** Only a tool made for showing something carries `_meta.ui.resourceUri`; every
   other tool carries no `ui` metadata. Enforced by `TestAppToolLinks`.
@@ -264,6 +267,22 @@ the `inside` app (§5.6). It is a separate tool because `get_info` is how the mo
 video for itself, often several in a row, and a host would open the app on each of those
 calls. Enforced by `TestShowInfoTool` (`internal/mcpserver/apps_test.go`) and
 `TestDescriptionTruncation` (`internal/mcpserver/server_test.go`).
+
+### §5.8 `show_transcript`
+
+| Input | Type | Default | Rules |
+|---|---|---|---|
+| `url` | string | required | §4 |
+| `lang` | string | `en` | as in §5.4 |
+| `source` | string | `any` | as in §5.4 |
+
+A transcript for the user to read. Output: the fields of §5.4 for the first 200 caption
+lines with their times, plus `chapters[]` and `chapters_truncated` as in §5.2, all from one yt-dlp run. The rest is
+read with `get_video_transcript`, which finds the transcript in the server's cache. Links
+to the `reader` app (§5.6). It is a separate tool because the model reads transcripts for
+itself all the time, and a host would open the app on each of those calls. Enforced by
+`TestShowTranscriptTool`, `TestShowTranscriptPage` (`internal/mcpserver/apps_test.go`) and
+`TestTranscriptAsksForChapters` (`internal/ytdlp/runner_test.go`).
 
 ## §6 Errors
 
@@ -319,7 +338,7 @@ the live subtest, `test/live/live_test.go`.
   of a video with no downloadable formats, but also makes yt-dlp report an unavailable
   video with exit status 0 and a placeholder record; the server recognizes that record
   (no id, or no title, channel or uploader of the extractor's own) and returns the §6
-  "unavailable" error instead. `get_video_transcript` also adds `--no-simulate` (`-O` implies
+  "unavailable" error instead. `get_video_transcript` and `show_transcript` also add `--no-simulate` (`-O` implies
   `--simulate`, which would skip writing subtitles),
   `--extractor-args youtube:skip=translated_subs`, `--write-subs` and/or
   `--write-auto-subs`, `--sub-langs`, `--sub-format json3/vtt/srt`, `-P <scratch dir>`
