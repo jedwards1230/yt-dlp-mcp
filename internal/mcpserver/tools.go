@@ -137,6 +137,9 @@ func chaptersOut(chapters []ytdlp.Chapter) (out []chapterOut, truncated bool) {
 // chapterSecond rounds a chapter's time to a second that also fits a
 // time.Duration, whatever the site sent.
 func chapterSecond(f float64) int64 {
+	if math.IsNaN(f) {
+		return 0
+	}
 	return int64(math.Round(min(max(f, 0), maxChapterSecond)))
 }
 

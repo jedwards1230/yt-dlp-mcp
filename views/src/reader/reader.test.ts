@@ -233,6 +233,36 @@ test("the buttons act on a part that is on screen after scrolling", () => {
   assert.equal(scrollTo(2100), "Open at 0:20");
 });
 
+test("the parts are one stop for the Tab key, and the arrow keys go through them", () => {
+  const { root } = open(part(0, 9));
+  const stops = (): (string | undefined)[] => [...root.querySelectorAll<HTMLElement>(".time")].filter((node) => node.tabIndex === 0).map((node) => node.dataset.k);
+  const arrow = (key: string): void => {
+    const { KeyboardEvent: Key } = root.ownerDocument.defaultView as unknown as { KeyboardEvent: typeof KeyboardEvent };
+    document.activeElement!.dispatchEvent(new Key("keydown", { key, bubbles: true }));
+  };
+  assert.deepEqual(stops(), ["p0"]);
+  find(root, "p0")!.focus();
+  arrow("ArrowUp");
+  arrow("ArrowDown");
+  arrow("ArrowDown");
+  assert.deepEqual(stops(), ["p2"]);
+  assert.equal((document.activeElement as HTMLElement).dataset.k, "p2");
+  assert.equal(find(root, "open")?.textContent, "Open at 0:20");
+  root.querySelector<HTMLElement>(".text")!.focus();
+  arrow("ArrowDown");
+  assert.deepEqual(stops(), ["p2"]);
+});
+
+test("the keyboard keeps its place when the part changes and when a message is sent", async () => {
+  const { root } = open(part(0, 9));
+  find(root, "ask")!.focus();
+  press(root, "p3");
+  assert.equal((document.activeElement as HTMLElement).dataset.k, "ask");
+  press(root, "ask");
+  await settle();
+  assert.equal(document.activeElement?.textContent, "Sent to the chat.");
+});
+
 test("a match found is the part asked about", async () => {
   const { root } = open(part(0, 9));
   type(root, "baseline");

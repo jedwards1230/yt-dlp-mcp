@@ -48,7 +48,7 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host): bool
   let all: Promise<void> | undefined;
 
   const tail = el("div", { class: "tail sm muted", role: "status" });
-  const text = el("div", { class: "text", tabindex: 0, role: "region", "aria-label": `Transcript of ${reading.title}`, onscroll: () => { follow(); readAhead(); } }, tail);
+  const text = el("div", { class: "text", tabindex: 0, role: "region", "aria-label": `Transcript of ${reading.title}`, onscroll: () => { follow(); readAhead(); }, onkeydown: (event) => walk(event) }, tail);
   const found = el("span", { class: "sm muted found", role: "status" });
   const search = el("input", {
     type: "search",
@@ -81,11 +81,19 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host): bool
     for (const at of [selected, index]) {
       const row = rows[at];
       row?.box.classList.toggle("on", picks && at === index);
-      if (picks) row?.time.setAttribute("aria-pressed", String(at === index));
+      if (!picks || !row) continue;
+      row.time.setAttribute("aria-pressed", String(at === index));
+      // One stop for the Tab key, however many parts there are; the arrow keys go from one to the next.
+      row.time.tabIndex = at === index ? 0 : -1;
     }
     selected = index;
     const { paragraph } = rows[index]!;
-    if (host.canSendMessages) ask.replaceChildren(status.ask(String(index), "Ask about this part", () => askAbout(reading, address, paragraph)), status.under(String(index)));
+    if (host.canSendMessages) {
+      const focused = ask.contains(document.activeElement);
+      const button = status.ask(String(index), "Ask about this part", () => askAbout(reading, address, paragraph));
+      ask.replaceChildren(button, status.under(String(index)));
+      if (focused) button.focus({ preventScroll: true });
+    }
     open.textContent = isYouTube(reading) ? `Open at ${clock(paragraph.at)}` : "Open the video page";
   };
 
@@ -108,10 +116,22 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host): bool
     if (low !== selected) select(low);
   };
 
+  /** The arrow keys, while a part's time has the focus. On the text itself they scroll. */
+  const walk = (event: Event): void => {
+    const by = { ArrowUp: -1, ArrowDown: 1 }[(event as KeyboardEvent).key];
+    const to = by === undefined || rows[selected]?.time !== document.activeElement ? undefined : rows[selected + by];
+    if (!to) return;
+    event.preventDefault();
+    select(selected + by!);
+    to.time.focus({ preventScroll: true });
+    const [outer, inner] = [text.getBoundingClientRect(), to.box.getBoundingClientRect()];
+    if (inner.top < outer.top || inner.bottom > outer.bottom) center(to.box);
+  };
+
   const rowOf = (paragraph: Paragraph, index: number): Row => {
     const pick = (): void => select(index);
     const label = clock(paragraph.at);
-    const time = picks ? el("button", { class: "bare time", "data-k": `p${index}`, "aria-label": `Pick the part at ${label}`, "aria-pressed": "false" }, label) : el("span", { class: "time" }, label);
+    const time = picks ? el("button", { class: "bare time", "data-k": `p${index}`, "aria-label": `Pick the part at ${label}`, "aria-pressed": "false", tabindex: -1 }, label) : el("span", { class: "time" }, label);
     const words = el("p", {}, paragraph.text);
     // One listener for the button and the words around it.
     const box = el("div", { class: picks ? "part pick" : "part", onclick: picks ? pick : undefined }, time, words);
