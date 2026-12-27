@@ -69,18 +69,21 @@ function parseVideo(entry: Record<string, unknown>): Video[] {
     const [at, words] = [count(moment.start_seconds), text(moment.text)];
     return at === undefined || !words ? [] : [{ at, text: clip(words, 400) }];
   });
+  const mentions = count(entry.mentions) ?? moments.length;
+  // Neither an outcome this page doesn't know nor mentions without a quote may pass for "searched and not said".
+  const known = STATUSES.find((status) => status === entry.status);
+  const unquoted = known === "searched" && mentions > 0 && moments.length === 0;
   return [
     {
       id: text(entry.video_id) ?? "",
       url,
       title: title && clip(title, 120),
       duration: text(entry.duration),
-      // An outcome this page doesn't know must not pass for "searched and not said".
-      status: STATUSES.find((status) => status === entry.status) ?? "failed",
+      status: known === undefined || unquoted ? "failed" : known,
       reason: text(entry.reason) ?? "",
       automatic: entry.source === "auto",
       translated: entry.auto_translated === true,
-      mentions: count(entry.mentions) ?? moments.length,
+      mentions,
       moments,
       more: entry.more_moments === true,
     },
@@ -129,7 +132,7 @@ export function group(videos: readonly Video[]): Groups {
 export function outcome(phrase: string, { said, silent, missed }: Groups): string {
   const searched = said.length + silent.length;
   if (searched === 0) return "None of these videos could be searched.";
-  const found = said.length === 0 ? `Nobody says “${phrase}” in the ${plural(searched, "video")} searched.` : `Said in ${said.length} of ${plural(searched, "video")} searched.`;
+  const found = said.length === 0 ? `Nobody says “${phrase}” in the ${searched === 1 ? "one video" : `${searched} videos`} searched.` : `Said in ${said.length} of ${plural(searched, "video")} searched.`;
   return missed.length > 0 ? `${found} ${missed.length} not searched.` : found;
 }
 

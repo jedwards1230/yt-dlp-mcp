@@ -40,11 +40,11 @@ const text = (root: HTMLElement): string => root.textContent ?? "";
 const titles = (root: HTMLElement) => [...root.querySelectorAll(".list .t")].map((node) => node.textContent);
 const line = (root: HTMLElement) => root.querySelector(".bar p")?.textContent;
 const quote = (root: HTMLElement, n = 0) => root.querySelectorAll(".quotes")[n]?.querySelector("p:not(.off)")?.textContent;
-const enter = (root: HTMLElement, words: string): void => {
+const enter = (root: HTMLElement, words: string, how: KeyboardEventInit = {}): void => {
   const input = root.querySelector("input")!;
   input.value = words;
   const { KeyboardEvent: Key } = input.ownerDocument.defaultView as unknown as { KeyboardEvent: typeof KeyboardEvent };
-  input.dispatchEvent(new Key("keydown", { key: "Enter" }));
+  input.dispatchEvent(new Key("keydown", { key: "Enter", ...how }));
 };
 
 test("parseSearch refuses other shapes", () => {
@@ -95,6 +95,7 @@ test("videos without a quote are named with the reason", () => {
 test("nobody says it", () => {
   const { root } = open(search([video(1, 0), video(2, 0)]));
   assert.equal(line(root), "Nobody says “limit screw” in the 2 videos searched.");
+  assert.equal(line(open(search([video(1, 0)])).root), "Nobody says “limit screw” in the one video searched.");
   assert.equal(find(root, "ask"), null);
   assert.doesNotMatch(text(root), /Not said in/);
 });
@@ -111,6 +112,8 @@ test("videos that were not searched are shown, and only those are tried again", 
   await settle();
   assert.deepEqual(host.calls, [{ name: "show_video_moments", args: { videos: [url(2), url(3)], phrase: "limit screw", lang: "en" } }]);
   assert.deepEqual(titles(root), ["Two screws", "Index your gears"]);
+  // The length came with the second answer.
+  assert.match(root.querySelector(".list li")?.textContent ?? "", /5:31/);
   // The name is kept, though the second answer has none.
   assert.match(root.querySelector(".missed")?.textContent ?? "", /Is your hanger bent\?Not searched yet/);
 });
@@ -159,6 +162,19 @@ test("nothing can be tried again when it would not help", () => {
   assert.equal(find(root, "again"), null);
 });
 
+test("without any captions there is nothing to search", () => {
+  const { root } = open(search([lost(1, "no_captions", "", { mentions: 2 }), lost(2, "other_language")]));
+  assert.equal(line(root), "None of these videos could be searched.");
+  assert.equal(root.querySelectorAll("input, button").length, 0);
+});
+
+test("the search goes away once trying again shows that no video has captions", async () => {
+  const { root } = open(search([lost(1, "not_finished")]), { callTool: async () => search([lost(1, "no_captions")]) });
+  press(root, "again");
+  await settle();
+  assert.equal(root.querySelectorAll("input, button").length, 0);
+});
+
 test("another phrase searches the same videos, except those without captions", async () => {
   const answers: ((value: unknown) => void)[] = [];
   const { root, host } = open(usual(), { callTool: () => new Promise((resolve) => answers.push(resolve)) });
@@ -204,6 +220,8 @@ test("a phrase too short is not searched for, nor the same one twice", () => {
   enter(root, " a ");
   assert.equal(line(root), "Type at least two letters.");
   enter(root, "LIMIT screw");
+  // Still choosing the word, as most browsers tell it and as Safari does.
+  for (const how of [{ isComposing: true }, { keyCode: 229 }]) enter(root, "自転車", how);
   assert.equal(host.calls.length, 0);
 });
 
@@ -234,7 +252,7 @@ test("what the chat can't do is not offered", () => {
 });
 
 test("an outcome the page doesn't know is not taken for silence", () => {
-  assert.match(text(open(search([video(1, 1), lost(2, "postponed")])).root), /This video couldn't be searched/);
+  for (const odd of [lost(2, "postponed"), video(2, 0, { mentions: 3 })]) assert.match(text(open(search([video(1, 1), odd])).root), /This video couldn't be searched/);
 });
 
 test("an answer that arrives after something newer changes nothing", async () => {
