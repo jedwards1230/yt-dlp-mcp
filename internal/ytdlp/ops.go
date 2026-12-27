@@ -22,7 +22,7 @@ import (
 const (
 	searchTemplate = "%(.{id,title,url,channel,channel_id,duration,view_count,live_status})j"
 	infoTemplate   = "%(.{id,title,fulltitle,channel,channel_id,channel_url,uploader,uploader_id,duration,upload_date,release_date,timestamp,description,chapters,view_count,like_count,comment_count,tags,categories,webpage_url,live_status,availability,language,age_limit})j"
-	briefTemplate  = "%(.{id,title,fulltitle,channel,uploader,webpage_url,language,duration})j"
+	briefTemplate  = "%(.{id,title,fulltitle,channel,uploader,webpage_url,language,duration,chapters})j"
 	manualKeys     = "%(subtitles)l"
 	autoKeys       = "%(automatic_captions)l"
 	// The {name,ext} pair (not {name} alone) keeps every element non-empty:

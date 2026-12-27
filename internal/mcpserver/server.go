@@ -45,6 +45,7 @@ const (
 	descriptionLimit      = 1500
 	defaultTranscriptPage = 500
 	maxTranscriptPage     = 2000
+	showTranscriptPage    = 200   // enough to start reading; the reader app loads the rest
 	maxPageBytes          = 40000 // UTF-8 bytes of page text, not characters
 	defaultLang           = "en"
 )
@@ -168,6 +169,23 @@ func New(opts Options) *mcp.Server {
 			map[string][]any{"source": {"any", "manual", "auto"}},
 		),
 	}, s.getTranscript)
+
+	registerApp(srv, views.Source{Dir: opts.ViewsDir}, readerApp)
+	mcp.AddTool(srv, &mcp.Tool{
+		Meta: readerApp.toolMeta(),
+		Name: "show_transcript",
+		Description: "Show the user a video's transcript as a page to read, with times, chapter names and a search box, where they can ask you about a " +
+			"part or play the video from it. Call it when the user wants to read or search a transcript themselves, not for your own reading: " +
+			"get_video_transcript returns the same captions without showing anything. " +
+			fmt.Sprintf("Returns only the first %d caption lines, timestamped; the user can read all of them in the page. ", showTranscriptPage) +
+			"Tracks are chosen by `lang` and `source` as in get_video_transcript; pass the language spoken as `lang`, or the user may get a " +
+			"machine translation. Do not repeat the transcript in your reply.",
+		Annotations: readOnly("Show a transcript"),
+		InputSchema: inputSchema[showTranscriptInput](
+			map[string]any{"lang": defaultLang, "source": "any"},
+			map[string][]any{"source": {"any", "manual", "auto"}},
+		),
+	}, s.showTranscript)
 
 	return srv
 }

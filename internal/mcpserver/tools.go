@@ -116,6 +116,20 @@ type chapterOut struct {
 	Title        string `json:"title"`
 }
 
+func chaptersOut(chapters []ytdlp.Chapter) []chapterOut {
+	var out []chapterOut
+	for _, c := range chapters {
+		st := int64(math.Round(c.StartTime))
+		out = append(out, chapterOut{
+			Start:        transcript.FormatTimestamp(time.Duration(st) * time.Second),
+			StartSeconds: st,
+			EndSeconds:   int64(math.Round(c.EndTime)),
+			Title:        c.Title,
+		})
+	}
+	return out
+}
+
 type getInfoOutput struct {
 	ID                   string       `json:"id"`
 	Title                string       `json:"title"`
@@ -202,15 +216,7 @@ func (s *server) runInfo(ctx context.Context, tool string, in getInfoInput) (out
 		out.Description = string([]rune(info.Description)[:descriptionLimit])
 		out.DescriptionTruncated = true
 	}
-	for _, c := range info.Chapters {
-		st := int64(math.Round(c.StartTime))
-		out.Chapters = append(out.Chapters, chapterOut{
-			Start:        transcript.FormatTimestamp(time.Duration(st) * time.Second),
-			StartSeconds: st,
-			EndSeconds:   int64(math.Round(c.EndTime)),
-			Title:        c.Title,
-		})
-	}
+	out.Chapters = chaptersOut(info.Chapters)
 	if in.IncludeTags {
 		out.Tags = info.Tags
 	}
@@ -377,25 +383,60 @@ type cachedTranscript struct {
 	automatic, translated     bool
 	format                    transcript.Format
 	segments                  []transcript.Segment
+	chapters                  []chapterOut
 }
 
-func (s *server) getTranscript(ctx context.Context, _ *mcp.CallToolRequest, in getTranscriptInput) (_ *mcp.CallToolResult, out getTranscriptOutput, err error) {
+func (s *server) getTranscript(ctx context.Context, _ *mcp.CallToolRequest, in getTranscriptInput) (*mcp.CallToolResult, getTranscriptOutput, error) {
+	out, _, err := s.runTranscript(ctx, "get_video_transcript", in)
+	return nil, out, err
+}
+
+type showTranscriptInput struct {
+	URL    string `json:"url" jsonschema:"video URL (http/https on the server's allowed hosts) or a bare 11-character YouTube video id"`
+	Lang   string `json:"lang,omitempty" jsonschema:"subtitle language code from list_subtitles, e.g. en, pt-BR, en-orig, en-eEY6OEpapPo"`
+	Source string `json:"source,omitempty" jsonschema:"any (manual track if present, else automatic captions), manual, or auto"`
+}
+
+type showTranscriptOutput struct {
+	getTranscriptOutput
+	Chapters []chapterOut `json:"chapters,omitempty"`
+}
+
+// showTranscript is the first timed page of getTranscript for the reader app,
+// which reads the rest itself through get_video_transcript.
+func (s *server) showTranscript(ctx context.Context, _ *mcp.CallToolRequest, in showTranscriptInput) (*mcp.CallToolResult, showTranscriptOutput, error) {
+	page, t, err := s.runTranscript(ctx, "show_transcript", getTranscriptInput{
+		URL: in.URL, Lang: in.Lang, Source: in.Source, Timestamps: true, Limit: showTranscriptPage,
+	})
+	if err != nil {
+		var failed *ytdlp.Error
+		if errors.As(err, &failed) && failed.Kind == ytdlp.KindNoSubtitles {
+			err = fmt.Errorf("this video has no captions to show: %w", err)
+		}
+		return nil, showTranscriptOutput{}, err
+	}
+	return nil, showTranscriptOutput{getTranscriptOutput: page, Chapters: t.chapters}, nil
+}
+
+// runTranscript returns one page of a transcript and the whole of it, which is
+// shared with the cache and must not be changed.
+func (s *server) runTranscript(ctx context.Context, tool string, in getTranscriptInput) (out getTranscriptOutput, t *cachedTranscript, err error) {
 	start := time.Now()
 	var target urlguard.Target
 	cached := false
 	defer func() {
-		s.logCall("get_video_transcript", start, err, "target", target.URL, "cached", cached, "offset", in.Offset)
+		s.logCall(tool, start, err, "target", target.URL, "cached", cached, "offset", in.Offset)
 	}()
 
 	if target, err = s.allow.Resolve(in.URL); err != nil {
-		return nil, out, err
+		return out, nil, err
 	}
 	lang := strings.TrimSpace(in.Lang)
 	if lang == "" {
 		lang = defaultLang
 	}
 	if err := ytdlp.ValidateLang(lang); err != nil {
-		return nil, out, err
+		return out, nil, err
 	}
 	var src ytdlp.Source
 	switch strings.ToLower(strings.TrimSpace(in.Source)) {
@@ -406,37 +447,35 @@ func (s *server) getTranscript(ctx context.Context, _ *mcp.CallToolRequest, in g
 	case "auto":
 		src = ytdlp.SourceAutomatic
 	default:
-		return nil, out, fmt.Errorf("source %q is not one of any, manual, auto", in.Source)
+		return out, nil, fmt.Errorf("source %q is not one of any, manual, auto", in.Source)
 	}
 	if in.Offset < 0 {
-		return nil, out, fmt.Errorf("offset %d is negative; start at 0", in.Offset)
+		return out, nil, fmt.Errorf("offset %d is negative; start at 0", in.Offset)
 	}
 	limit := clamp(in.Limit, defaultTranscriptPage, 1, maxTranscriptPage)
 
 	key := target.URL + "\x00" + lang + "\x00" + string(src)
-	t, ok := s.cache.get(key)
-	cached = ok
-	if !ok {
+	if t, cached = s.cache.get(key); !cached {
 		if t, err = s.fetchTranscript(ctx, target, lang, src); err != nil {
-			return nil, out, err
+			return out, nil, err
 		}
 		s.cache.put(key, t)
 	}
 
 	page, err := transcript.Paginate(t.segments, in.Offset, limit, maxPageBytes, in.Timestamps)
 	if err != nil {
-		return nil, out, err
+		return out, nil, err
 	}
 	source := "manual"
 	if t.automatic {
 		source = "auto"
 	}
-	return nil, getTranscriptOutput{
+	return getTranscriptOutput{
 		VideoID: t.videoID, Title: t.title, URL: t.url, Lang: t.lang, Source: source,
 		AutoTranslated: t.translated, Format: string(t.format),
 		Offset: page.Offset, Returned: page.Returned, TotalSegments: page.Total,
 		NextOffset: page.NextOffset, HasMore: page.HasMore, Text: page.Text,
-	}, nil
+	}, t, nil
 }
 
 func (s *server) fetchTranscript(ctx context.Context, target urlguard.Target, lang string, src ytdlp.Source) (*cachedTranscript, error) {
@@ -455,6 +494,7 @@ func (s *server) fetchTranscript(ctx context.Context, target urlguard.Target, la
 	t := &cachedTranscript{
 		videoID: f.Info.ID, title: f.Info.Title, url: firstNonEmpty(f.Info.WebpageURL, target.URL),
 		lang: f.Lang, automatic: f.Automatic, format: f.Format, segments: segs,
+		chapters: chaptersOut(f.Info.Chapters),
 	}
 	if orig := f.Tracks.OriginalAutomatic(); f.Automatic && orig != "" {
 		spoken := strings.TrimSuffix(orig, "-orig")

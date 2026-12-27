@@ -1,0 +1,109 @@
+.bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+
+.bar input {
+  flex: 1;
+}
+
+.found {
+  min-width: 52px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.note {
+  padding: 8px var(--pad);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.text {
+  height: 420px;
+  padding: 4px var(--pad) 20px;
+  overflow: auto;
+  outline-offset: -2px;
+}
+
+h2 {
+  margin: 20px 0 6px;
+  font-size: 17px;
+}
+
+.part {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 4px;
+  margin-inline: -6px;
+  padding: 5px 6px;
+  border-radius: 8px;
+}
+
+.part.pick {
+  cursor: pointer;
+}
+
+.part.on {
+  background: var(--accent-soft);
+}
+
+.part p {
+  max-width: 62ch;
+  line-height: 1.62;
+}
+
+.part .time {
+  align-self: start;
+  min-height: 32px;
+  margin-top: -4px;
+  font-size: 13px;
+  line-height: 32px;
+}
+
+mark.now {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.tail {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding-top: 12px;
+}
+
+.tail:empty {
+  padding: 0;
+}
+
+.bot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px var(--pad);
+  border-top: 1px solid var(--line);
+}
+
+[hidden] {
+  display: none;
+}
+
+@container app (max-width: 520px) {
+  .bar {
+    flex-wrap: wrap;
+  }
+
+  .bar input {
+    flex-basis: 100%;
+  }
+
+  .part {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+}
