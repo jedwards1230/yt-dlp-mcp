@@ -1,14 +1,14 @@
-// Package mcpserver exposes the five read-only yt-dlp tools (search_videos,
-// show_video_search, get_info, list_subtitles, get_video_transcript) as an MCP
-// server and serves it over streamable HTTP. search_videos and
-// get_video_transcript name the video so they stay unique beside other
-// servers' generic search and get_transcript tools behind a gateway that does
-// not prefix tool names.
+// Package mcpserver exposes the six read-only yt-dlp tools (search_videos,
+// show_video_search, get_info, show_video_info, list_subtitles,
+// get_video_transcript) as an MCP server and serves it over streamable HTTP.
+// search_videos and get_video_transcript name the video so they stay unique
+// beside other servers' generic search and get_transcript tools behind a
+// gateway that does not prefix tool names.
 //
-// show_video_search is search_videos with an MCP App attached: a host that
-// supports apps draws its result as a list the user can pick from. The app is a
-// ui:// resource (see app and package views); clients without app support get
-// the same text result as from search_videos.
+// show_video_search and show_video_info are search_videos and get_info with an
+// MCP App attached: a host that supports apps draws the result as a page the
+// user can act in. The app is a ui:// resource (see app and package views);
+// clients without app support get the same text result as from the plain tool.
 //
 // Every URL argument is resolved through urlguard before ytdlp is called, and
 // every result is bounded: search is capped at 25 hits, descriptions are
@@ -86,6 +86,7 @@ type server struct {
 const instructions = "Read-only access to online video metadata and transcripts through yt-dlp. " +
 	"Typical flow: search_videos → get_info or list_subtitles → get_video_transcript, paginating with next_offset. " +
 	"When the user wants to choose from the results themselves, call show_video_search instead of search_videos. " +
+	"When the user wants to look at one video themselves, call show_video_info instead of get_info. " +
 	"Nothing is ever downloaded. URL arguments accept a video URL or a bare 11-character YouTube video id; " +
 	"only http(s) URLs on the server's host allowlist are accepted."
 

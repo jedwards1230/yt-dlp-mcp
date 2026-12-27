@@ -164,7 +164,7 @@ func TestToolList(t *testing.T) {
 		byName[tool.Name] = tool
 	}
 	slices.Sort(names)
-	if !slices.Equal(names, []string{"get_info", "get_video_transcript", "list_subtitles", "search_videos", "show_video_search"}) {
+	if !slices.Equal(names, []string{"get_info", "get_video_transcript", "list_subtitles", "search_videos", "show_video_info", "show_video_search"}) {
 		t.Fatalf("tools = %v", names)
 	}
 	for name, tool := range byName {
@@ -292,7 +292,7 @@ func TestSSRFRejectedBeforeExec(t *testing.T) {
 		"https://www.youtube.com/playlist?list=PL12":          "could not find a video id",
 		"https://www.youtube.com/watch?v=dQw4w9WgXcQ\n--exec": "whitespace",
 	}
-	for _, tool := range []string{"get_info", "list_subtitles", "get_video_transcript"} {
+	for _, tool := range []string{"get_info", "show_video_info", "list_subtitles", "get_video_transcript"} {
 		for in, want := range cases {
 			if msg := callErr(t, f, tool, map[string]any{"url": in}); !strings.Contains(msg, want) {
 				t.Errorf("%s(%q) error = %q, want containing %q", tool, in, msg, want)
@@ -552,6 +552,10 @@ func TestDescriptionTruncation(t *testing.T) {
 	if err != nil || full.DescriptionTruncated || len([]rune(full.Description)) != descriptionLimit+10 {
 		t.Fatalf("full description: %+v %v", full.DescriptionTruncated, err)
 	}
+	_, shown, err := s.showInfo(t.Context(), nil, showInfoInput{URL: "dQw4w9WgXcQ"})
+	if err != nil || shown.DescriptionTruncated || len([]rune(shown.Description)) != descriptionLimit+10 {
+		t.Fatalf("shown description: %+v %v", shown.DescriptionTruncated, err)
+	}
 }
 
 // htmlLike matches text some MCP gateways mistake for an HTML tag, such as
@@ -606,8 +610,8 @@ func TestNoHTMLLikeText(t *testing.T) {
 			collectDescriptions(tool.Name+"."+kind, decoded, texts)
 		}
 	}
-	if tools != 5 {
-		t.Fatalf("listed %d tools, want 5", tools)
+	if tools != 6 {
+		t.Fatalf("listed %d tools, want 6", tools)
 	}
 	for res, err := range f.session.Resources(t.Context(), nil) {
 		if err != nil {

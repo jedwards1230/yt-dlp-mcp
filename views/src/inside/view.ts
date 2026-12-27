@@ -109,7 +109,7 @@ export function drawInside(root: HTMLElement, result: unknown, host: Host): bool
       "li",
       { "aria-label": chapter.title },
       opens
-        ? el("button", { class: "bare c", "data-k": `c${index}`, "aria-expanded": String(expanded), onclick: () => toggle(index, chapter) }, ...parts)
+        ? el("button", { class: "c", "data-k": `c${index}`, "aria-expanded": String(expanded), onclick: () => toggle(index, chapter) }, ...parts)
         : el("div", { class: "c" }, ...parts),
       expanded &&
         el("div", { class: "in" }, openingLine(index, chapter), el("div", { class: "row" }, askButton("Summarize this part", chapter), openButton(chapter))),
@@ -120,7 +120,7 @@ export function drawInside(root: HTMLElement, result: unknown, host: Host): bool
     info.description && el("div", { class: "desc sm", "data-s": "desc", tabindex: 0, role: "region", "aria-label": "Description" }, info.description);
 
   const withChapters = (): Child[] => [
-    el("ul", { class: describing ? "chapters short" : "chapters", "data-s": "chapters", "aria-label": "Chapters" }, ...chapters.map(row)),
+    el("ul", { class: ["chapters", describing && "short", chapters.some(({ start }) => start >= 3600) && "hours"].filter(Boolean).join(" "), "data-s": "chapters", "aria-label": "Chapters" }, ...chapters.map(row)),
     status.node,
     info.description !== undefined &&
       el("div", { class: "ft" }, el("button", { class: "plain", "data-k": "describe", "aria-expanded": String(describing), onclick: describe }, describing ? "Hide description" : "Show description")),

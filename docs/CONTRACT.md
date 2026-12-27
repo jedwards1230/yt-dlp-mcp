@@ -44,7 +44,7 @@ answers `404`.
   `YTDLP_MCP_TIMEOUT` expires (§7).
 - **Identity.** `initialize` reports `serverInfo.name` `yt-dlp-mcp` and the build
   version, and `instructions` describe the `search_videos`, `get_info`, `get_video_transcript` flow and
-  when to use `show_video_search` instead.
+  when to use `show_video_search` or `show_video_info` instead.
 - **Shutdown.** On `SIGTERM` or `SIGINT` the server stops accepting connections and
   gives in-flight calls 25 s, then closes the remaining connections, which cancels
   their calls on the terms of **Disconnects** above. Enforced by
@@ -99,7 +99,7 @@ that yt-dlp never starts for a rejected URL.
 
 ## §5 Tools
 
-Exactly five tools. Their names avoid generic verbs such as a bare `search` or
+Exactly six tools. Their names avoid generic verbs such as a bare `search` or
 `get_transcript`, which other MCP servers also use, so they stay unique behind a
 gateway that does not prefix tool names (`search_videos` and `get_video_transcript`
 were `search` and `get_transcript` before v0.2.0). All are annotated read-only,
@@ -241,19 +241,29 @@ results are the same either way.
 | App | Resource | Opened by | Calls | Loads from other sites |
 |---|---|---|---|---|
 | `shortlist` | `ui://yt-dlp-mcp/shortlist` | `show_video_search` | `get_info`, for a row the user opens, at most two at a time | thumbnails from `https://i.ytimg.com` |
+| `inside` | `ui://yt-dlp-mcp/inside` | `show_video_info` | `get_video_transcript`, once the user opens a chapter, one page at a time | the thumbnail from `https://i.ytimg.com` |
 
 - **Link.** Only a tool made for showing something carries `_meta.ui.resourceUri`; every
   other tool carries no `ui` metadata. Enforced by `TestAppToolLinks`.
 - **Resource.** MIME type `text/html;profile=mcp-app`, one self-contained page with no
   external script or style. `_meta.ui`, on both the listing and the content, asks for a
   border and declares the exact origins the page may load images from, never a wildcard.
-  Enforced by `TestAppResources`, `TestShortlistImageHost`
+  Enforced by `TestAppResources`, `TestAppImageHosts`
   (`internal/mcpserver/apps_test.go`) and `TestPages`
   (`internal/mcpserver/views/views_test.go`).
 - **Degrades.** A button whose action the client does not support (sending a message to
   the chat, opening a link, calling a tool) is not shown. A picture that is missing, fails
   to load or belongs to a site other than YouTube is replaced by a plain shape. Enforced
   by the tests in `views/src/`.
+
+### §5.7 `show_video_info`
+
+`get_info` (§5.2) for when the user wants to look at the video: the one input is `url`, and
+the output and errors are the same except that `description` is always complete. Links to
+the `inside` app (§5.6). It is a separate tool because `get_info` is how the model checks a
+video for itself, often several in a row, and a host would open the app on each of those
+calls. Enforced by `TestShowInfoTool` (`internal/mcpserver/apps_test.go`) and
+`TestDescriptionTruncation` (`internal/mcpserver/server_test.go`).
 
 ## §6 Errors
 
