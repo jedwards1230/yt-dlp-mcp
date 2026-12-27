@@ -164,7 +164,7 @@ test("nothing can be tried again when it would not help", () => {
 test("without any captions there is nothing to search", () => {
   const { root } = open(search([lost(1, "no_captions"), lost(2, "other_language")]));
   assert.equal(line(root), "None of these videos could be searched.");
-  assert.equal(root.querySelector("input, button"), null);
+  assert.equal(root.querySelectorAll("input, button").length, 0);
 });
 
 test("another phrase searches the same videos, except those without captions", async () => {
