@@ -101,7 +101,7 @@ func validateQuery(q string) error {
 	return nil
 }
 
-// ── get_info ────────────────────────────────────────────────────────────────
+// ── get_info, show_video_info ───────────────────────────────────────────────
 
 type getInfoInput struct {
 	URL             string `json:"url" jsonschema:"video URL (http/https on the server's allowed hosts) or a bare 11-character YouTube video id"`
@@ -147,17 +147,33 @@ type getInfoOutput struct {
 	AutomaticCount       int          `json:"automatic_captions_count" jsonschema:"number of automatic tracks, machine translations included"`
 }
 
-func (s *server) getInfo(ctx context.Context, _ *mcp.CallToolRequest, in getInfoInput) (_ *mcp.CallToolResult, out getInfoOutput, err error) {
+func (s *server) getInfo(ctx context.Context, _ *mcp.CallToolRequest, in getInfoInput) (*mcp.CallToolResult, getInfoOutput, error) {
+	out, err := s.runInfo(ctx, "get_info", in)
+	return nil, out, err
+}
+
+type showInfoInput struct {
+	URL string `json:"url" jsonschema:"video URL (http/https on the server's allowed hosts) or a bare 11-character YouTube video id"`
+}
+
+// showInfo is getInfo for the inside app. The description is complete, because
+// the user can read all of it there.
+func (s *server) showInfo(ctx context.Context, _ *mcp.CallToolRequest, in showInfoInput) (*mcp.CallToolResult, getInfoOutput, error) {
+	out, err := s.runInfo(ctx, "show_video_info", getInfoInput{URL: in.URL, FullDescription: true})
+	return nil, out, err
+}
+
+func (s *server) runInfo(ctx context.Context, tool string, in getInfoInput) (out getInfoOutput, err error) {
 	start := time.Now()
 	var target urlguard.Target
-	defer func() { s.logCall("get_info", start, err, "target", target.URL) }()
+	defer func() { s.logCall(tool, start, err, "target", target.URL) }()
 
 	if target, err = s.allow.Resolve(in.URL); err != nil {
-		return nil, out, err
+		return out, err
 	}
 	info, tracks, err := s.backend.Info(ctx, target.URL)
 	if err != nil {
-		return nil, out, err
+		return out, err
 	}
 
 	out = getInfoOutput{
@@ -205,7 +221,7 @@ func (s *server) getInfo(ctx context.Context, _ *mcp.CallToolRequest, in getInfo
 	out.HasAutomaticCaptions = len(tracks.Automatic) > 0
 	out.AutomaticOriginal = tracks.OriginalAutomatic()
 	out.AutomaticCount = len(tracks.Automatic)
-	return nil, out, nil
+	return out, nil
 }
 
 // ── list_subtitles ──────────────────────────────────────────────────────────

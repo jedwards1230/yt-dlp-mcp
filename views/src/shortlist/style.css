@@ -18,51 +18,28 @@
   width: 100%;
 }
 
-.t {
-  display: block;
-  font-weight: 600;
-  line-height: 1.35;
-  text-wrap: pretty;
-}
-
-/* Two lines until the row is opened, so a page of long titles stays short. */
-.cut {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-
 .more {
   display: grid;
   gap: 10px;
   margin: 12px 0 2px 162px;
 }
 
-.failed {
-  display: grid;
-  gap: 10px;
-  justify-items: start;
-}
-
-.sent {
-  padding: 10px var(--pad);
-  background: var(--accent-soft);
-  font-size: 13px;
-}
-
-/* Kept in the page while empty: a live region that appears with its text may not be read out. */
-.sent:empty {
-  padding: 0;
-}
-
 .bot {
   display: flex;
   gap: 10px;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   padding: 12px var(--pad);
   border-top: 1px solid var(--line);
+}
+
+.ask {
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+  min-height: 44px;
+  align-content: center;
+  text-align: right;
 }
 
 .pages {

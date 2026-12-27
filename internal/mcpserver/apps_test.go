@@ -23,7 +23,10 @@ func uiMeta(t *testing.T, meta mcp.Meta) map[string]any {
 // search_videos and get_info many times while it works.
 func TestAppToolLinks(t *testing.T) {
 	f := newFixture(t, "")
-	want := map[string]string{"show_video_search": "ui://yt-dlp-mcp/shortlist"}
+	want := map[string]string{
+		"show_video_search": "ui://yt-dlp-mcp/shortlist",
+		"show_video_info":   "ui://yt-dlp-mcp/inside",
+	}
 	for tool, err := range f.session.Tools(t.Context(), nil) {
 		if err != nil {
 			t.Fatal(err)
@@ -39,11 +42,13 @@ func TestAppToolLinks(t *testing.T) {
 // it may load from: a wider list would let a page talk to more of the web.
 func TestAppResources(t *testing.T) {
 	f := newFixture(t, "")
+	thumbnails := map[string]any{
+		"prefersBorder": true,
+		"csp":           map[string]any{"resourceDomains": []any{"https://i.ytimg.com"}},
+	}
 	wantUI := map[string]map[string]any{
-		"ui://yt-dlp-mcp/shortlist": {
-			"prefersBorder": true,
-			"csp":           map[string]any{"resourceDomains": []any{"https://i.ytimg.com"}},
-		},
+		"ui://yt-dlp-mcp/shortlist": thumbnails,
+		"ui://yt-dlp-mcp/inside":    thumbnails,
 	}
 	listed := 0
 	for res, err := range f.session.Resources(t.Context(), nil) {
@@ -76,16 +81,18 @@ func TestAppResources(t *testing.T) {
 	}
 }
 
-// TestShortlistImageHost ties the two halves together: the page builds its
-// thumbnail addresses itself, and a host blocks any the server did not declare.
-func TestShortlistImageHost(t *testing.T) {
-	html, err := views.Source{}.HTML(shortlistApp.name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, host := range shortlistApp.imageHosts {
-		if !strings.Contains(html, host) {
-			t.Errorf("the page never uses the declared image host %s", host)
+// TestAppImageHosts ties the two halves together: a page builds its thumbnail
+// addresses itself, and a host blocks any the server did not declare.
+func TestAppImageHosts(t *testing.T) {
+	for _, a := range []app{shortlistApp, insideApp} {
+		html, err := views.Source{}.HTML(a.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, host := range a.imageHosts {
+			if !strings.Contains(html, host) {
+				t.Errorf("the %s page never uses the declared image host %s", a.name, host)
+			}
 		}
 	}
 }
@@ -115,5 +122,30 @@ func TestShowSearchTool(t *testing.T) {
 	}
 	if msg := callErr(t, f, "show_video_search", map[string]any{"query": " "}); !strings.Contains(msg, "query is required") {
 		t.Errorf("empty query error = %q", msg)
+	}
+}
+
+// TestShowInfoTool checks that show_video_info answers exactly like get_info
+// with the whole description, text included, so a client without app support
+// loses nothing.
+func TestShowInfoTool(t *testing.T) {
+	f := newFixture(t, "")
+	var results []string
+	for tool, args := range map[string]map[string]any{
+		"get_info":        {"url": "vidManual01", "full_description": true},
+		"show_video_info": {"url": "vidManual01"},
+	} {
+		res, err := f.session.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: args})
+		if err != nil || res.IsError {
+			t.Fatalf("%s failed: %v %+v", tool, err, res)
+		}
+		raw, err := json.Marshal([]any{res.Content, res.StructuredContent})
+		if err != nil {
+			t.Fatal(err)
+		}
+		results = append(results, string(raw))
+	}
+	if results[0] != results[1] {
+		t.Errorf("results differ:\n%s\n%s", results[0], results[1])
 	}
 }

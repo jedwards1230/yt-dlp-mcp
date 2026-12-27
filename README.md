@@ -19,6 +19,7 @@ inside, and as a Helm chart.
 | `list_subtitles` | A video's subtitle languages, split into manual (uploaded) tracks and automatic captions, with the original-language automatic track flagged. |
 | `get_video_transcript` | Subtitles as clean, de-duplicated plain text, optionally timestamped, paginated by caption line with `next_offset` and `has_more`. A manual track in `lang` wins over automatic captions, including YouTube's named tracks such as `en-eEY6OEpapPo`. |
 | `show_video_search` | The same search as `search_videos`, 8 videos unless asked for more, shown to the user as a [list to pick from](#apps). |
+| `show_video_info` | The same metadata as `get_info`, with the whole description, shown to the user as a [page about the video](#apps). |
 
 URL arguments take a video URL on the server's host allowlist or a bare 11-character
 YouTube video id. A typical flow is `search_videos`, then `get_info` or `list_subtitles`, then
@@ -35,8 +36,13 @@ channel and views. Opening a row looks up its upload date, chapters and captions
 good ones and send them back to the chat in one message. In any other client the tool
 returns the same results as text, like `search_videos`.
 
+`show_video_info` opens a page about one video: its picture, counts, description and
+chapters. Opening a chapter quotes how it starts, and offers to summarize that part in the
+chat or to play the video from there. A video without chapters shows its description and
+offers a summary of the whole.
+
 The thumbnails are loaded by the user's own client from YouTube's image server,
-`i.ytimg.com`, which is the only outside address the page may reach. The server itself
+`i.ytimg.com`, which is the only outside address the pages may reach. The server itself
 still downloads nothing.
 
 ## Quick start

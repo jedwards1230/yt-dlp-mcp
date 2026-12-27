@@ -15,6 +15,6 @@ startApp({
     const query = text(args.query);
     return query ? `Searching YouTube for “${clip(query, 200)}”…` : "Searching YouTube…";
   },
-  failed: "The search didn't work",
+  failed: "The search didn't work.",
   draw: (result, host) => drawShortlist(root, result, host),
 });

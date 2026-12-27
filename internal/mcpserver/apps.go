@@ -29,6 +29,13 @@ var shortlistApp = app{
 	imageHosts:  []string{"https://i.ytimg.com"},
 }
 
+var insideApp = app{
+	name:        "inside",
+	title:       "Look inside one video",
+	description: "One video's chapters and description. The user opens a chapter to see how it starts, asks for a summary of it, or plays the video from there.",
+	imageHosts:  []string{"https://i.ytimg.com"},
+}
+
 func (a app) uri() string { return "ui://yt-dlp-mcp/" + a.name }
 
 // toolMeta links a tool to the app. A host opens the app on every call of that
