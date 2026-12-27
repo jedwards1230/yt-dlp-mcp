@@ -1,8 +1,8 @@
 /**
  * @file The only file that talks to the MCP Apps SDK. An app passes its
  * drawing functions to startApp and gets a small Host back: what this host can
- * do, and calls that turn every kind of failure into a thrown Error with a
- * message worth showing.
+ * do, and calls that turn every kind of failure into a thrown Error. Its message
+ * is written for the model; `problem` says it to the person.
  */
 
 import {
@@ -14,7 +14,7 @@ import {
 } from "@modelcontextprotocol/ext-apps";
 import type { CallToolResult } from "@modelcontextprotocol/client";
 import { showState } from "./dom.ts";
-import { clip } from "./format.ts";
+import { problem } from "./problem.ts";
 import { errorText, structuredOf } from "./result.ts";
 
 export interface Host {
@@ -34,7 +34,7 @@ export interface AppOptions {
   root: HTMLElement;
   /** What to say while the tool runs. */
   loading(args: Record<string, unknown>): string;
-  /** Title of the message shown when the tool fails. */
+  /** What to say when the tool fails and there is nothing more exact to tell. */
   failed: string;
   /** Draws a successful result. Returning false means it was not what this app shows. */
   draw(result: unknown, host: Host): boolean;
@@ -53,7 +53,7 @@ export function startApp(options: AppOptions): void {
   app.ontoolresult = (result) => {
     try {
       if (result.isError) {
-        showState(root, options.failed, clip(errorText(result), 600), "error");
+        showState(root, problem(errorText(result), options.failed).sentence, undefined, "error");
       } else if (!options.draw(structuredOf(result), hostFor(app))) {
         showState(root, "This result can't be shown here", "The full answer is in the chat.", "error");
       }
@@ -63,7 +63,7 @@ export function startApp(options: AppOptions): void {
     }
   };
 
-  app.ontoolcancelled = () => showState(root, "Cancelled before it finished");
+  app.ontoolcancelled = () => showState(root, "This was stopped before it finished.");
   app.onhostcontextchanged = applyHostContext;
   app.onteardown = async () => ({});
   app.onerror = (err) => console.error(err);

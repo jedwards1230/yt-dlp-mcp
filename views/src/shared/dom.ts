@@ -28,6 +28,13 @@ function kept(children: Child[]): (Node | string)[] {
 /** Who drew what a root shows now. */
 const owners = new WeakMap<HTMLElement, object>();
 
+export interface Draw {
+  /** Draws again. */
+  (): void;
+  /** Whether nothing newer has drawn into the root. */
+  current(): boolean;
+}
+
 /**
  * Draws `view` into `root` and returns a function that draws it again. Focus
  * stays on the element with the same `data-k`; when that one is gone, it moves
@@ -38,11 +45,12 @@ const owners = new WeakMap<HTMLElement, object>();
  * drawn into `root`, drawing again does nothing, so an answer that arrives late
  * for the old view can't cover the new one.
  */
-export function mount(root: HTMLElement, view: () => Child[]): () => void {
+export function mount(root: HTMLElement, view: () => Child[]): Draw {
   const self = {};
   owners.set(root, self);
+  const current = (): boolean => owners.get(root) === self;
   const draw = (): void => {
-    if (owners.get(root) !== self) return;
+    if (!current()) return;
     const active = document.activeElement;
     const focused = active instanceof HTMLElement && root.contains(active) ? active.dataset : undefined;
     const scrolled = [...root.querySelectorAll<HTMLElement>("[data-s]")].map((box) => [box.dataset.s, box.scrollLeft, box.scrollTop] as const);
@@ -60,7 +68,7 @@ export function mount(root: HTMLElement, view: () => Child[]): () => void {
     }
   };
   draw();
-  return draw;
+  return Object.assign(draw, { current });
 }
 
 /** Fills the page with one short message, for when there is nothing else to show. */

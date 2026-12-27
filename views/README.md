@@ -40,13 +40,18 @@ Connect any client that supports MCP Apps, such as `examples/basic-host` in
 - `src/shared/`: for all apps. `host.ts` connects to the client and covers waiting, errors and
   cancellation; `dom.ts` builds elements and keeps keyboard focus across redraws; `queue.ts`
   limits concurrent tool calls; `video.ts` and `thumbnail.ts` handle links and pictures;
-  `transcript.ts` reads captions page by page; `message.ts` and `status.ts` send messages to the chat in the user's name;
+  `transcript.ts` reads captions page by page; `message.ts` and `status.ts` send messages to
+  the chat in the user's name; `problem.ts` turns an error into a sentence for the person;
   `base.css` maps the client's theme; `testing.ts` is the fake host for tests.
 
 ## Rules
 
 - Titles, channels and errors come from the open web: put them in as text (`el` in `dom.ts`),
   never as HTML.
+- Show a person no tool names, settings or yt-dlp output. A failure goes through `problem`.
+- A button that sends a message starts with "Ask" and works once (`status.ts`).
+- Use the client's colours only. The main button is `--main`, small accents are `--accent`.
+- Avoid boxes that scroll by themselves: show a long list a page at a time (`pager.ts`).
 - Hide an action the client cannot do (`canSendMessages`, `canOpenLinks`, `canCallTools`).
 - Leave out what a site did not report. Never fill it in.
 - Every `get_info` or transcript call takes one of the server's few yt-dlp slots. Ask only for

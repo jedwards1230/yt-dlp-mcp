@@ -12,8 +12,9 @@
   --line: color-mix(in srgb, var(--ink) 14%, var(--bg));
   --surface: color-mix(in srgb, var(--ink) 5%, var(--bg));
   --raised: light-dark(var(--bg), color-mix(in srgb, var(--ink) 8%, var(--bg)));
-  --accent: light-dark(#9c3b12, #f0a27c);
-  --on-accent: light-dark(#fff, #14140f);
+  --main: var(--color-background-inverse, light-dark(#141413, #faf9f5));
+  --on-main: var(--color-text-inverse, light-dark(#fff, #141413));
+  --accent: var(--color-text-info, light-dark(#1f5fa8, #8dbdf0));
   --accent-soft: color-mix(in srgb, var(--accent) 14%, var(--bg));
   --font: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
   --pad: 14px;
@@ -60,10 +61,16 @@ button:hover {
 }
 
 button.primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
+  border-color: var(--main);
+  background: var(--main);
+  color: var(--on-main);
   font-weight: 600;
+}
+
+@container app (max-width: 520px) {
+  button {
+    min-height: 44px;
+  }
 }
 
 button.plain {
@@ -103,6 +110,14 @@ button:disabled {
   text-wrap: pretty;
 }
 
+/* Two lines until the row is opened, so a page of long titles stays short. */
+.cut {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
 .muted {
   color: var(--muted);
 }
@@ -134,13 +149,11 @@ button:disabled {
 
 /* What became of a message or a link. Takes no room while it is empty. */
 .sent {
-  padding: 10px var(--pad);
-  background: var(--accent-soft);
-  font-size: 13px;
+  color: var(--muted);
 }
 
 .sent:empty {
-  padding: 0;
+  display: none;
 }
 
 .state {

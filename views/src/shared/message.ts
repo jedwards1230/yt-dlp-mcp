@@ -1,11 +1,4 @@
-/** @file Messages an app sends to the chat in the user's name. */
-
-export interface Message {
-  /** The text for the chat, with a link per video so the model can act on it. */
-  message: string;
-  /** The same request in one short line, for the app itself. */
-  shown: string;
-}
+/** @file Other people's words in a message an app sends to the chat in the user's name. */
 
 const PLAIN: Record<string, string> = { "[": "(", "]": ")", "<": "‹", ">": "›", "`": "'", "\\": "/", "“": '"', "”": '"' };
 

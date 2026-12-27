@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { clip, clock, day, shortCount } from "./format.ts";
+import { pager } from "./pager.ts";
+import { problem } from "./problem.ts";
 import { createQueue } from "./queue.ts";
 import { errorText, structuredOf } from "./result.ts";
-import { settle } from "./testing.ts";
+import { statusLine } from "./status.ts";
+import { fakeHost, page, settle } from "./testing.ts";
 import { isYouTube, thumbnailUrl, watchUrl } from "./video.ts";
 
 test("shortCount", () => {
@@ -83,4 +86,68 @@ test("a failed job gives its slot back", async () => {
   const run = createQueue(1);
   await assert.rejects(run(() => Promise.reject(new Error("no")), () => true));
   assert.equal(await run(async () => "ok", () => true), "ok");
+});
+
+test("pager", () => {
+  assert.deepEqual(pager(0, 4, 4), { back: undefined, next: undefined });
+  assert.deepEqual(pager(0, 8, 4), { back: undefined, next: "Next 4" });
+  assert.deepEqual(pager(1, 10, 4), { back: "First 4", next: "Next 2" });
+  assert.deepEqual(pager(2, 10, 4), { back: "Previous 4", next: undefined });
+});
+
+// The left column is what the server says today (docs/CONTRACT.md §6).
+test("a failure is told in one plain sentence", () => {
+  const cases: [string, RegExp, boolean][] = [
+    ["yt-dlp timed out after 25s (YTDLP_MCP_TIMEOUT); the site may be slow or blocking requests — retry later", /took too long/, true],
+    ["server busy: all 4 yt-dlp slots (YTDLP_MCP_MAX_CONCURRENCY) stayed in use for 25s; retry shortly", /took too long/, true],
+    ["MCP error -32001: Request timed out", /took too long/, true],
+    ["the request was canceled before yt-dlp finished", /stopped before it finished/, true],
+    ['video "nonexist123" is unavailable: This video is unavailable', /isn't available/, false],
+    ["the video is unavailable: yt-dlp found no title", /isn't available/, false],
+    ['video "x" is unavailable: Sign in to confirm you’re not a bot', /turning down requests/, true],
+    ["yt-dlp failed: HTTP Error 429: Too Many Requests", /turning down requests/, true],
+    ['no manual subtitles in language "de"; available manual: en; auto: none (call list_subtitles for names)', /no captions to read/, false],
+    ['the en track is only available as "ttml", which this server cannot convert (supported: json3, vtt, srt)', /no captions to read/, false],
+    ["yt-dlp printed 2 line(s), expected 3; the URL may not point at a single video", /isn't the address of a video/, false],
+    ['host "example.com" is not allowed; allowed hosts: www.youtube.com', /isn't the address of a video/, false],
+    ["query is 300 characters; the limit is 200", /words to search for/, false],
+    ["yt-dlp failed: [youtube] x: nsig extraction failed", /^Nothing came back\.$/, true],
+    ["yt-dlp output exceeded the 10-byte limit (YTDLP_MCP_MAX_OUTPUT_BYTES) and was stopped", /^Nothing came back\.$/, true],
+  ];
+  for (const [message, want, retry] of cases) {
+    const found = problem(new Error(message), "Nothing came back.");
+    assert.match(found.sentence, want, message);
+    assert.equal(found.retry, retry, message);
+    assert.doesNotMatch(found.sentence, /yt-dlp|YTDLP|slot|URL|list_/, message);
+  }
+});
+
+test("a message goes out once, and a refused one can be sent again", async () => {
+  const root = page();
+  let refuse = true;
+  const host = fakeHost({ sendMessage: async () => { if (refuse) throw new Error("no"); } });
+  const status = statusLine(host);
+  const draw = (key: string): HTMLButtonElement => {
+    const button = status.ask(key, "Ask about it", () => key);
+    root.replaceChildren(button, status.under(key));
+    return button;
+  };
+  const first = draw("a");
+  first.click();
+  assert.equal(first.disabled, true);
+  await settle();
+  assert.equal(first.disabled, false);
+  assert.match(root.textContent ?? "", /The chat didn't take the message\. Try again\./);
+  refuse = false;
+  first.click();
+  // Drawn again while it is on its way: the new button must learn the outcome too.
+  const second = draw("a");
+  await settle();
+  assert.match(root.textContent ?? "", /Sent to the chat\./);
+  assert.equal(second.disabled, true);
+  second.click();
+  assert.deepEqual(host.messages, ["a", "a"]);
+  assert.equal(draw("b").disabled, false);
+  assert.doesNotMatch(root.textContent ?? "", /Sent/);
+  assert.equal(draw("a").disabled, true);
 });

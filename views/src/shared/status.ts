@@ -1,52 +1,72 @@
-import { el, type Child } from "./dom.ts";
+import { el } from "./dom.ts";
 import type { Host } from "./host.ts";
-import type { Message } from "./message.ts";
 
-/** The line that says what became of a message sent to the chat or a link. */
+type State = "sending" | "sent" | "failed";
+
+/**
+ * Buttons that send something to the chat, and the line under them that says
+ * what became of it. A message goes out once: its button stays off after that.
+ */
 export interface StatusLine {
+  /** The button for the message `key` stands for. The label starts with "Ask". */
+  ask(key: string, label: string, message: () => string): HTMLButtonElement;
   /**
-   * Goes into every drawing, empty or not: a live region that appears together
-   * with its text may not be read out.
+   * The line, telling of `key`. Draw it right under the button, empty or not: a
+   * live region that appears together with its text may not be read out.
    */
-  readonly node: HTMLElement;
-  /** Whether a message is on its way. */
-  readonly sending: boolean;
-  /** Empties the line, unless a message is on its way. */
-  clear(): void;
-  /** Sends a message, one at a time. `kept` says what a refused message leaves in place. */
-  send(message: Message, kept?: string): Promise<void>;
+  under(key: string): HTMLElement;
+  /** Opens a link; the line tells when that failed. */
   open(url: string): void;
 }
 
+const SAYS: Record<State, string> = {
+  sending: "Sending to the chat…",
+  sent: "Sent to the chat.",
+  failed: "The chat didn't take the message. Try again.",
+};
+
 export function statusLine(host: Host): StatusLine {
   const node = el("p", { class: "sent", role: "status" });
-  let sending = false;
-  const say = (...parts: Child[]): void => node.replaceChildren(...parts.map((part) => (part instanceof Node ? part : String(part))));
-  const clear = (): void => {
-    if (!sending) node.replaceChildren();
+  const states = new Map<string, State>();
+  // The page may be drawn again while a message is on its way, so the button to change is the newest.
+  const buttons = new Map<string, HTMLButtonElement>();
+  let shown: string | undefined;
+
+  const say = (words: string, bad: boolean): void => node.replaceChildren(...(words ? [el("span", { class: bad ? "bad" : "" }, words)] : []));
+  const refresh = (key: string): void => {
+    const state = states.get(key);
+    const button = buttons.get(key);
+    if (button) button.disabled = state === "sending" || state === "sent";
+    if (shown === key) say(state ? SAYS[state] : "", state === "failed");
   };
+
+  const send = async (key: string, message: string): Promise<void> => {
+    states.set(key, "sending");
+    refresh(key);
+    try {
+      await host.sendMessage(message);
+      states.set(key, "sent");
+    } catch {
+      states.set(key, "failed");
+    }
+    refresh(key);
+  };
+
   return {
-    node,
-    get sending() {
-      return sending;
+    ask(key, label, message) {
+      const button = el("button", { class: "primary", "data-k": "ask", onclick: () => void send(key, message()) }, label);
+      buttons.set(key, button);
+      refresh(key);
+      return button;
     },
-    clear,
-    async send({ message, shown }, kept) {
-      if (sending) return;
-      sending = true;
-      say("Sending to chat…");
-      try {
-        await host.sendMessage(message);
-        say(el("b", {}, "Sent to chat: "), shown);
-      } catch {
-        say(el("span", { class: "bad" }, ["The chat didn't take the message.", kept].filter(Boolean).join(" ")));
-      } finally {
-        sending = false;
-      }
+    under(key) {
+      shown = key;
+      refresh(key);
+      return node;
     },
     open(url) {
-      clear();
-      host.openLink(url).catch(() => say(el("span", { class: "bad" }, "The link wasn't opened.")));
+      if (shown !== undefined) refresh(shown);
+      host.openLink(url).catch(() => say("The link wasn't opened.", true));
     },
   };
 }

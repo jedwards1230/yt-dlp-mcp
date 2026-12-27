@@ -1,7 +1,6 @@
 /** @file Reading a tool result, which may come from any host or gateway: nothing about its shape is taken for granted. */
 
 import type { CallToolResult } from "@modelcontextprotocol/client";
-import { clip } from "./format.ts";
 
 type Result = Pick<CallToolResult, "content" | "structuredContent">;
 
@@ -22,9 +21,6 @@ export function structuredOf(result: Result): unknown {
 export function errorText(result: Result): string {
   return textOf(result).trim() || "The tool gave no reason.";
 }
-
-/** Why a call failed, short enough to show under what the user did. */
-export const reasonOf = (err: unknown): string => clip(err instanceof Error ? err.message : String(err), 200);
 
 function textOf(result: Result): string {
   return (result.content ?? []).flatMap((item) => (item.type === "text" ? [item.text] : [])).join("\n");

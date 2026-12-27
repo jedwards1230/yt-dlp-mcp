@@ -4,18 +4,19 @@ import { el, mount, showState, type Child } from "../shared/dom.ts";
 import { clip, plural } from "../shared/format.ts";
 import type { Host } from "../shared/host.ts";
 import { createQueue } from "../shared/queue.ts";
-import { reasonOf } from "../shared/result.ts";
+import { pager } from "../shared/pager.ts";
+import { problem, type Problem } from "../shared/problem.ts";
 import { statusLine } from "../shared/status.ts";
 import { thumbnail } from "../shared/thumbnail.ts";
 import { isYouTube, lengthLabel, watchUrl } from "../shared/video.ts";
-import { ask, details, facts, PAGE_SIZE, pager, parseSearch, type Video } from "./model.ts";
+import { ask, details, facts, PAGE_SIZE, parseSearch, type Video } from "./model.ts";
 
 /** Two of the server's four yt-dlp slots (its default), so the model's own calls still get through. */
 const INFO_CALLS = 2;
 // One for the page, not one per search, or a new search would add its own two on top.
 const queue = createQueue(INFO_CALLS);
 
-type Info = { state: "loading" } | { state: "ready"; line: string } | { state: "failed"; reason: string };
+type Info = { state: "loading" } | { state: "ready"; line: string } | ({ state: "failed" } & Problem);
 
 /** Returns false when `result` is not a search result. */
 export function drawShortlist(root: HTMLElement, result: unknown, host: Host): boolean {
@@ -49,12 +50,12 @@ export function drawShortlist(root: HTMLElement, result: unknown, host: Host): b
     try {
       const info = await queue(
         () => host.callTool("get_info", { url }),
-        () => openId === video.id && root.contains(status.node),
+        () => openId === video.id && draw.current(),
       );
       if (info === undefined && openId !== video.id) infos.delete(video.id);
       else infos.set(video.id, { state: "ready", line: details(info) });
     } catch (err) {
-      infos.set(video.id, { state: "failed", reason: reasonOf(err) });
+      infos.set(video.id, { state: "failed", ...problem(err, "Couldn't get the details of this video.") });
     }
     if (openId === video.id) draw();
   };
@@ -62,13 +63,11 @@ export function drawShortlist(root: HTMLElement, result: unknown, host: Host): b
   const toggle = (video: Video): void => {
     openId = openId === video.id ? undefined : video.id;
     if (openId) void loadInfo(video);
-    status.clear();
     draw();
   };
 
   const keep = (video: Video): void => {
     if (!kept.delete(video.id)) kept.add(video.id);
-    status.clear();
     draw();
   };
 
@@ -76,14 +75,6 @@ export function drawShortlist(root: HTMLElement, result: unknown, host: Host): b
     page = next;
     openId = undefined;
     draw();
-  };
-
-  const send = (): void => {
-    if (status.sending || kept.size === 0) return;
-    // An opened row and the sent message together could outgrow the chat's frame.
-    openId = undefined;
-    draw();
-    void status.send(ask(videos.filter((video) => kept.has(video.id)), watchUrl), "Your picks are still here.");
   };
 
   const infoLine = (video: Video): Child => {
@@ -94,8 +85,8 @@ export function drawShortlist(root: HTMLElement, result: unknown, host: Host): b
     return el(
       "div",
       { class: "failed", role: "status" },
-      el("p", { class: "sm" }, el("span", { class: "bad" }, "Couldn't get the details. "), info.reason),
-      el("button", { "data-k": "retry", "data-k-next": `t${video.id}`, onclick: () => { void loadInfo(video); draw(); } }, "Try again"),
+      el("p", { class: "sm bad" }, info.sentence),
+      info.retry && el("button", { "data-k": "retry", "data-k-next": `t${video.id}`, onclick: () => { void loadInfo(video); draw(); } }, "Try again"),
     );
   };
 
@@ -119,7 +110,7 @@ export function drawShortlist(root: HTMLElement, result: unknown, host: Host): b
           canOpen
             ? el("button", { class: "bare t", "data-k": `t${video.id}`, "aria-expanded": String(expanded), onclick: () => toggle(video) }, el("span", { class: expanded ? "" : "cut" }, video.title))
             : el("p", { class: "t" }, video.title),
-          el("p", { class: "muted sm" }, facts(video)),
+          facts(video) && el("p", { class: "muted sm" }, facts(video)),
         ),
         host.canSendMessages &&
           el(
@@ -139,8 +130,10 @@ export function drawShortlist(root: HTMLElement, result: unknown, host: Host): b
   };
 
   const bottom = (): Child => {
-    const { back, next } = pager(page, videos.length);
+    const { back, next } = pager(page, videos.length, PAGE_SIZE);
     if (!back && !next && !host.canSendMessages) return null;
+    const picks = videos.filter((video) => kept.has(video.id));
+    const key = picks.map((video) => video.id).join();
     return el(
       "div",
       { class: "bot" },
@@ -151,13 +144,19 @@ export function drawShortlist(root: HTMLElement, result: unknown, host: Host): b
         next && el("button", { class: "plain", "data-k": "next", "data-k-next": "back", onclick: () => turnTo(page + 1) }, next),
       ),
       host.canSendMessages &&
-        el("button", { class: "primary", "data-k": "go", disabled: kept.size === 0, onclick: send }, kept.size ? `Ask Claude about ${plural(kept.size, "video")}` : "Keep some first"),
+        el(
+          "div",
+          { class: "ask" },
+          picks.length
+            ? status.ask(key, `Ask about ${plural(picks.length, "video")}`, () => ask(picks, watchUrl))
+            : el("p", { class: "muted sm" }, "Keep the videos you want to ask about."),
+          status.under(key),
+        ),
     );
   };
 
   const draw = mount(root, () => [
     el("ul", { class: "list", "aria-label": search.query ? `Videos found for ${search.query}` : "Videos found" }, ...videos.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(row)),
-    status.node,
     bottom(),
   ]);
   return true;

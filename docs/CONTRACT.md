@@ -271,6 +271,10 @@ A failed tool call is an MCP tool result with `isError: true` and one text item 
 says what went wrong and what to do instead. The shapes below are stable; wording
 around them may improve, so the named tests pin the parts an agent relies on.
 
+These are written for the model. An app (§5.6) shows the person one plain sentence
+instead, picked by these shapes in `views/src/shared/problem.ts`; when none fits, it says
+what did not work. Enforced by `views/src/shared/shared.test.ts`.
+
 | Situation | Message shape | Test |
 |---|---|---|
 | argument fails the input schema | `validating "arguments": …` (from the SDK, e.g. a `source` outside the enum) | `TestGetTranscriptErrors` |

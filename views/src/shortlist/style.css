@@ -18,14 +18,6 @@
   width: 100%;
 }
 
-/* Two lines until the row is opened, so a page of long titles stays short. */
-.cut {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-
 .more {
   display: grid;
   gap: 10px;
@@ -35,10 +27,19 @@
 .bot {
   display: flex;
   gap: 10px;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   padding: 12px var(--pad);
   border-top: 1px solid var(--line);
+}
+
+.ask {
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+  min-height: 44px;
+  align-content: center;
+  text-align: right;
 }
 
 .pages {
