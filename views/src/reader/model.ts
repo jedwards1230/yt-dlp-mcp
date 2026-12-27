@@ -20,7 +20,7 @@ export interface Reading {
   track: { lang?: string; source?: string };
 }
 
-/** Reads a show_transcript result. Undefined means it isn't one. */
+/** Reads a show_video_transcript result. Undefined means it isn't one. */
 export function parseReading(result: unknown): Reading | undefined {
   const first = parsePage(result);
   if (!first || !isObject(result)) return undefined;

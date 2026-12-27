@@ -445,7 +445,7 @@ type showTranscriptOutput struct {
 // showTranscript is the first timed page of getTranscript for the reader app,
 // which reads the rest itself through get_video_transcript.
 func (s *server) showTranscript(ctx context.Context, _ *mcp.CallToolRequest, in showTranscriptInput) (*mcp.CallToolResult, showTranscriptOutput, error) {
-	page, t, err := s.runTranscript(ctx, "show_transcript", getTranscriptInput{
+	page, t, err := s.runTranscript(ctx, "show_video_transcript", getTranscriptInput{
 		URL: in.URL, Lang: in.Lang, Source: in.Source, Timestamps: true, Limit: showTranscriptPage,
 	})
 	if err != nil {

@@ -31,10 +31,10 @@ func uiMeta(t *testing.T, meta mcp.Meta) map[string]any {
 func TestAppToolLinks(t *testing.T) {
 	f := newFixture(t, "")
 	want := map[string]string{
-		"show_video_search":  "ui://yt-dlp-mcp/shortlist",
-		"show_video_info":    "ui://yt-dlp-mcp/inside",
-		"show_transcript":    "ui://yt-dlp-mcp/reader",
-		"show_video_moments": "ui://yt-dlp-mcp/moments",
+		"show_video_search":     "ui://yt-dlp-mcp/shortlist",
+		"show_video_info":       "ui://yt-dlp-mcp/inside",
+		"show_video_transcript": "ui://yt-dlp-mcp/reader",
+		"show_video_moments":    "ui://yt-dlp-mcp/moments",
 	}
 	for tool, err := range f.session.Tools(t.Context(), nil) {
 		if err != nil {
@@ -161,12 +161,12 @@ func TestShowInfoTool(t *testing.T) {
 	}
 }
 
-// TestShowTranscriptTool checks that show_transcript returns the first timed
+// TestShowTranscriptTool checks that show_video_transcript returns the first timed
 // page of what get_video_transcript returns, with the chapters, and that the
 // reader app's later pages come from the same yt-dlp run.
 func TestShowTranscriptTool(t *testing.T) {
 	f := newFixture(t, "")
-	shown := call[showTranscriptOutput](t, f, "show_transcript", map[string]any{"url": "vidManual01"})
+	shown := call[showTranscriptOutput](t, f, "show_video_transcript", map[string]any{"url": "vidManual01"})
 	plain := call[getTranscriptOutput](t, f, "get_video_transcript", map[string]any{
 		"url": "vidManual01", "timestamps": true, "limit": showTranscriptPage,
 	})
@@ -183,7 +183,7 @@ func TestShowTranscriptTool(t *testing.T) {
 	if n := f.backend.calls.Load(); n != 1 {
 		t.Errorf("yt-dlp ran %d times, want 1", n)
 	}
-	if msg := callErr(t, f, "show_transcript", map[string]any{"url": "vidNoSubs00"}); !strings.HasPrefix(msg, "no subtitles in language") {
+	if msg := callErr(t, f, "show_video_transcript", map[string]any{"url": "vidNoSubs00"}); !strings.HasPrefix(msg, "no subtitles in language") {
 		t.Errorf("error without captions = %q", msg)
 	}
 }

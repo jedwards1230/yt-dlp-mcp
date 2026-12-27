@@ -44,7 +44,7 @@ answers `404`.
   `YTDLP_MCP_TIMEOUT` expires (§7).
 - **Identity.** `initialize` reports `serverInfo.name` `yt-dlp-mcp` and the build
   version, and `instructions` describe the `search_videos`, `get_info`, `get_video_transcript` flow and
-  when to use `show_video_search`, `show_video_info`, `show_transcript` or
+  when to use `show_video_search`, `show_video_info`, `show_video_transcript` or
   `show_video_moments` instead.
 - **Shutdown.** On `SIGTERM` or `SIGINT` the server stops accepting connections and
   gives in-flight calls 25 s, then closes the remaining connections, which cancels
@@ -245,7 +245,7 @@ results are the same either way.
 |---|---|---|---|---|
 | `shortlist` | `ui://yt-dlp-mcp/shortlist` | `show_video_search` | `get_info`, for a row the user opens, at most two at a time | thumbnails from `https://i.ytimg.com` |
 | `inside` | `ui://yt-dlp-mcp/inside` | `show_video_info` | `get_video_transcript`, once the user opens a chapter, one page at a time | the thumbnail from `https://i.ytimg.com` |
-| `reader` | `ui://yt-dlp-mcp/reader` | `show_transcript` | `get_video_transcript` for the next page, when the user nears the end of the text or searches, one page at a time | nothing |
+| `reader` | `ui://yt-dlp-mcp/reader` | `show_video_transcript` | `get_video_transcript` for the next page, when the user nears the end of the text or searches, one page at a time | nothing |
 | `moments` | `ui://yt-dlp-mcp/moments` | `show_video_moments` | `show_video_moments`, when the user searches for another phrase or tries the missing videos again | thumbnails from `https://i.ytimg.com` |
 
 - **Link.** Only a tool made for showing something carries `_meta.ui.resourceUri`; every
@@ -270,7 +270,7 @@ video for itself, often several in a row, and a host would open the app on each 
 calls. Enforced by `TestShowInfoTool` (`internal/mcpserver/apps_test.go`) and
 `TestDescriptionTruncation` (`internal/mcpserver/server_test.go`).
 
-### §5.8 `show_transcript`
+### §5.8 `show_video_transcript`
 
 | Input | Type | Default | Rules |
 |---|---|---|---|
@@ -380,7 +380,7 @@ the live subtest, `test/live/live_test.go`.
   of a video with no downloadable formats, but also makes yt-dlp report an unavailable
   video with exit status 0 and a placeholder record; the server recognizes that record
   (no id, or no title, channel or uploader of the extractor's own) and returns the §6
-  "unavailable" error instead. `get_video_transcript`, `show_transcript` and `show_video_moments` also add
+  "unavailable" error instead. `get_video_transcript`, `show_video_transcript` and `show_video_moments` also add
   `--no-simulate` (`-O` implies `--simulate`, which would skip writing subtitles),
   `--extractor-args youtube:skip=translated_subs`, `--write-subs` and/or
   `--write-auto-subs`, `--sub-langs`, `--sub-format json3/vtt/srt`, `-P <scratch dir>`

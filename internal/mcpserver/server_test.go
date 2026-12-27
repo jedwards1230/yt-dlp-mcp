@@ -164,7 +164,7 @@ func TestToolList(t *testing.T) {
 		byName[tool.Name] = tool
 	}
 	slices.Sort(names)
-	if !slices.Equal(names, []string{"get_info", "get_video_transcript", "list_subtitles", "search_videos", "show_transcript", "show_video_info", "show_video_moments", "show_video_search"}) {
+	if !slices.Equal(names, []string{"get_info", "get_video_transcript", "list_subtitles", "search_videos", "show_video_info", "show_video_moments", "show_video_search", "show_video_transcript"}) {
 		t.Fatalf("tools = %v", names)
 	}
 	for name, tool := range byName {
@@ -292,7 +292,7 @@ func TestSSRFRejectedBeforeExec(t *testing.T) {
 		"https://www.youtube.com/playlist?list=PL12":          "could not find a video id",
 		"https://www.youtube.com/watch?v=dQw4w9WgXcQ\n--exec": "whitespace",
 	}
-	for _, tool := range []string{"get_info", "show_video_info", "list_subtitles", "get_video_transcript", "show_transcript"} {
+	for _, tool := range []string{"get_info", "show_video_info", "list_subtitles", "get_video_transcript", "show_video_transcript"} {
 		for in, want := range cases {
 			if msg := callErr(t, f, tool, map[string]any{"url": in}); !strings.Contains(msg, want) {
 				t.Errorf("%s(%q) error = %q, want containing %q", tool, in, msg, want)
