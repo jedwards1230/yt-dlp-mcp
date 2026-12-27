@@ -21,6 +21,7 @@ inside, and as a Helm chart.
 | `show_video_search` | The same search as `search_videos`, 8 videos unless asked for more, shown to the user as a [list to pick from](#apps). |
 | `show_video_info` | The same metadata as `get_info`, with the whole description, shown to the user as a [page about the video](#apps). |
 | `show_transcript` | A transcript with times and chapter names, shown to the user as a [page to read and search](#apps). The result itself holds the first 200 caption lines. |
+| `show_video_moments` | Where up to 6 videos say a phrase, with the words around each place, shown to the user as a [list to watch from](#apps). Answers within 24 seconds and names every video it could not search. |
 
 URL arguments take a video URL on the server's host allowlist or a bare 11-character
 YouTube video id. A typical flow is `search_videos`, then `get_info` or `list_subtitles`, then
@@ -46,6 +47,11 @@ offers a summary of the whole.
 time on every paragraph and a search over everything that is said. Pick a paragraph to ask
 about it in the chat or to play the video from there. The page loads the text bit by bit
 and says when the captions are automatic or a machine translation.
+
+`show_video_moments` opens a page with every place a phrase is said in several videos: the
+words around it, a button that plays the video from there, and a search field for another
+phrase. It says which videos have no captions, failed or ran out of time, and can try those
+again.
 
 The thumbnails are loaded by the user's own client from YouTube's image server,
 `i.ytimg.com`, which is the only outside address the pages may reach. The server itself
