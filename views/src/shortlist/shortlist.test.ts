@@ -190,6 +190,13 @@ test("without links or tools the row is plain text", () => {
   assert.deepEqual(noTools.host.links, ["https://www.youtube.com/watch?v=sampleSd001"]);
 });
 
+test("details are looked up at the video's plain address, and not at all without one", () => {
+  const { root, host } = open(search(video(1, { url: "https://youtu.be/sampleSd001?list=x" }), video(2, { url: "ytsearch5:x" })));
+  press(root, "tsampleSd001");
+  assert.deepEqual(host.calls, [{ name: "get_info", args: { url: "https://www.youtube.com/watch?v=sampleSd001" } }]);
+  assert.equal(root.querySelectorAll("button.t").length, 1);
+});
+
 test("a title is shown as text, never as HTML", () => {
   const { root } = open(search(video(1, { title: "<img src=x onerror=alert(1)>" })));
   assert.match(text(root), /<img src=x/);

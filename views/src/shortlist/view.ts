@@ -46,11 +46,12 @@ export function drawShortlist(root: HTMLElement, result: unknown, host: Host): b
 
   // Dates, chapters and captions take one yt-dlp run per video, so only an opened row asks for them.
   const loadInfo = async (video: Video): Promise<void> => {
-    if (!host.canCallTools || (infos.has(video.id) && infos.get(video.id)?.state !== "failed")) return;
+    const url = watchUrl(video);
+    if (!host.canCallTools || !url || (infos.has(video.id) && infos.get(video.id)?.state !== "failed")) return;
     infos.set(video.id, { state: "loading" });
     try {
       const info = await queue(
-        () => host.callTool("get_info", { url: video.url }),
+        () => host.callTool("get_info", { url }),
         () => openId === video.id,
       );
       if (info === undefined && openId !== video.id) infos.delete(video.id);
@@ -118,9 +119,10 @@ export function drawShortlist(root: HTMLElement, result: unknown, host: Host): b
 
   const row = (video: Video): HTMLElement => {
     const expanded = openId === video.id;
-    const link = host.canOpenLinks ? watchUrl(video) : undefined;
+    const address = watchUrl(video);
+    const link = host.canOpenLinks ? address : undefined;
     const picture = pictureOf(video);
-    const canOpen = host.canCallTools || link !== undefined;
+    const canOpen = address !== undefined && (host.canCallTools || host.canOpenLinks);
     return el(
       "li",
       {},
