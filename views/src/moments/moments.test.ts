@@ -40,11 +40,11 @@ const text = (root: HTMLElement): string => root.textContent ?? "";
 const titles = (root: HTMLElement) => [...root.querySelectorAll(".list .t")].map((node) => node.textContent);
 const line = (root: HTMLElement) => root.querySelector(".bar p")?.textContent;
 const quote = (root: HTMLElement, n = 0) => root.querySelectorAll(".quotes")[n]?.querySelector("p:not(.off)")?.textContent;
-const enter = (root: HTMLElement, words: string, isComposing = false): void => {
+const enter = (root: HTMLElement, words: string, how: KeyboardEventInit = {}): void => {
   const input = root.querySelector("input")!;
   input.value = words;
   const { KeyboardEvent: Key } = input.ownerDocument.defaultView as unknown as { KeyboardEvent: typeof KeyboardEvent };
-  input.dispatchEvent(new Key("keydown", { key: "Enter", isComposing }));
+  input.dispatchEvent(new Key("keydown", { key: "Enter", ...how }));
 };
 
 test("parseSearch refuses other shapes", () => {
@@ -163,7 +163,7 @@ test("nothing can be tried again when it would not help", () => {
 });
 
 test("without any captions there is nothing to search", () => {
-  const { root } = open(search([lost(1, "no_captions"), lost(2, "other_language")]));
+  const { root } = open(search([lost(1, "no_captions", "", { mentions: 2 }), lost(2, "other_language")]));
   assert.equal(line(root), "None of these videos could be searched.");
   assert.equal(root.querySelectorAll("input, button").length, 0);
 });
@@ -220,7 +220,8 @@ test("a phrase too short is not searched for, nor the same one twice", () => {
   enter(root, " a ");
   assert.equal(line(root), "Type at least two letters.");
   enter(root, "LIMIT screw");
-  enter(root, "自転車", true); // still choosing the word
+  // Still choosing the word, as most browsers tell it and as Safari does.
+  for (const how of [{ isComposing: true }, { keyCode: 229 }]) enter(root, "自転車", how);
   assert.equal(host.calls.length, 0);
 });
 

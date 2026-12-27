@@ -85,9 +85,9 @@ export function drawMoments(root: HTMLElement, result: unknown, host: Host): boo
     placeholder: "Search what is said",
     "aria-label": "Search what is said in these videos",
     onkeydown: (event) => {
-      const { key, isComposing } = event as KeyboardEvent;
-      // Enter also ends the choice of a Japanese or Chinese word.
-      if (key === "Enter" && !isComposing) submit();
+      const { key, isComposing, keyCode } = event as KeyboardEvent;
+      // Enter also ends the choice of a Japanese or Chinese word. Safari tells that only by the key code.
+      if (key === "Enter" && !isComposing && keyCode !== 229) submit();
     },
   });
 

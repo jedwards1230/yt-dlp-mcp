@@ -71,14 +71,15 @@ function parseVideo(entry: Record<string, unknown>): Video[] {
   });
   const mentions = count(entry.mentions) ?? moments.length;
   // Neither an outcome this page doesn't know nor mentions without a quote may pass for "searched and not said".
-  const known = STATUSES.find((status) => status === entry.status && !(mentions > 0 && moments.length === 0));
+  const known = STATUSES.find((status) => status === entry.status);
+  const unquoted = known === "searched" && mentions > 0 && moments.length === 0;
   return [
     {
       id: text(entry.video_id) ?? "",
       url,
       title: title && clip(title, 120),
       duration: text(entry.duration),
-      status: known ?? "failed",
+      status: known === undefined || unquoted ? "failed" : known,
       reason: text(entry.reason) ?? "",
       automatic: entry.source === "auto",
       translated: entry.auto_translated === true,
