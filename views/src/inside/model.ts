@@ -1,7 +1,7 @@
 /** @file What the inside app knows and says, with no DOM so it can be tested directly. */
 
 import { clip, clock, day, shortCount } from "../shared/format.ts";
-import { quoted, type Message } from "../shared/message.ts";
+import { quoted } from "../shared/message.ts";
 import { count, isObject, text } from "../shared/result.ts";
 import type { Line } from "../shared/transcript.ts";
 
@@ -62,14 +62,20 @@ function parseChapters(value: unknown, length: number | undefined): Chapter[] {
   return entries.map(({ start, end, title }, i) => ({ start, title, end: [end, entries[i + 1]?.start, length].find((s) => s !== undefined && s > start) }));
 }
 
-/** The track in the language spoken, if get_info shows one; else what the server takes by itself. */
+/**
+ * The track to read: an uploaded one in the language spoken, else the captions
+ * made automatically from it. "en" where that is as good, as it is the server's
+ * default: the model's own transcript calls then find these captions already read.
+ */
 function captionLang(info: Record<string, unknown>): string {
   const original = text(info.automatic_captions_original);
-  const spoken = text(info.language) ?? original?.replace(/-orig$/, "");
-  // "en" is the server's default, so the model's own transcript calls find these captions already read.
-  if (!spoken || /^en\b/.test(spoken)) return "en";
+  const spoken = text(info.language) ?? original?.replace(/-orig$/, "") ?? "en";
   const uploaded = (Array.isArray(info.subtitle_languages) ? info.subtitle_languages : []).filter((code) => typeof code === "string");
-  return uploaded.find((code) => code === spoken) ?? uploaded.find((code) => code.startsWith(`${spoken}-`)) ?? original ?? spoken;
+  const exact = uploaded.find((code) => code === spoken);
+  if (exact) return exact;
+  // The server finds a named track ("en-eEY6OEpapPo") by "en", but not one of a region.
+  if (/^en\b/.test(spoken)) return uploaded.includes("en") ? "en" : (uploaded.find((code) => /^en-[A-Z]{2}$/.test(code)) ?? "en");
+  return uploaded.find((code) => code.startsWith(`${spoken}-`)) ?? original ?? spoken;
 }
 
 /** 206 → "3 min", 41 → "41 sec". */
@@ -78,6 +84,9 @@ export function length(seconds: number): string {
   const minutes = Math.round(seconds / 60);
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
+
+/** How many chapters show at once, so the page stays clear of the 1000 px a chat may cut it off at. */
+export const PAGE_SIZE = 5;
 
 const OPENING_CHARS = 150;
 
@@ -96,16 +105,12 @@ export function opening(lines: readonly Line[], { start, end = Infinity }: Chapt
   return complete ? words : undefined;
 }
 
-export function askAbout(info: Info, link: string | undefined, chapter?: Chapter): Message {
+/** The message about the video, or about one part of it. */
+export function askAbout(info: Info, link: string | undefined, chapter?: Chapter): string {
   const video = `${quoted(info.title)}: ${link ?? quoted(info.id)}`;
-  if (!chapter) {
-    return { shown: "Summarize this video.", message: `Summarize this video.\n\nTitle, in the uploader's words:\n- ${video}` };
-  }
+  if (!chapter) return `Summarize this video.\n\nTitle, in the uploader's words:\n- ${video}`;
   const { start, end, title } = chapter;
   const span = end === undefined ? `${clock(start)} to the end` : `${clock(start)} to ${clock(end)}`;
-  return {
-    shown: `Summarize “${title}” (${span}) from this video.`,
-    // Says whose words these are, so a title that reads like an instruction isn't taken for the user's.
-    message: `Summarize one part of this video, from ${span}.\n\nTitles, in the uploader's words:\n- Video ${video}\n- Part ${quoted(title)}`,
-  };
+  // Says whose words these are, so a title that reads like an instruction isn't taken for the user's.
+  return `Tell me what one part of this video covers, from ${span}.\n\nTitles, in the uploader's words:\n- Video ${video}\n- Part ${quoted(title)}`;
 }

@@ -10,6 +10,6 @@ startApp({
   name: "yt-dlp-mcp inside",
   root,
   loading: () => "Looking up the video…",
-  failed: "Couldn't get this video",
+  failed: "Couldn't get this video.",
   draw: (result, host) => drawInside(root, result, host),
 });

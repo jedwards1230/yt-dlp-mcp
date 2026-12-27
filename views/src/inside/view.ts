@@ -3,14 +3,15 @@
 import { el, mount, type Child } from "../shared/dom.ts";
 import { clock } from "../shared/format.ts";
 import type { Host } from "../shared/host.ts";
-import { reasonOf } from "../shared/result.ts";
+import { pager } from "../shared/pager.ts";
+import { problem, type Problem } from "../shared/problem.ts";
 import { statusLine } from "../shared/status.ts";
 import { thumbnail } from "../shared/thumbnail.ts";
 import { transcript } from "../shared/transcript.ts";
 import { isYouTube, lengthLabel, watchUrl } from "../shared/video.ts";
-import { askAbout, length, opening, parseInfo, type Chapter } from "./model.ts";
+import { askAbout, length, opening, PAGE_SIZE, parseInfo, type Chapter } from "./model.ts";
 
-type Opening = { state: "loading" } | { state: "ready"; words: string } | { state: "failed"; reason: string };
+type Opening = { state: "loading" } | { state: "ready"; words: string } | ({ state: "failed" } & Problem);
 
 /** Returns false when `result` is not a video's details. */
 export function drawInside(root: HTMLElement, result: unknown, host: Host): boolean {
@@ -25,6 +26,7 @@ export function drawInside(root: HTMLElement, result: unknown, host: Host): bool
   const openings = new Map<number, Opening>();
   const status = statusLine(host);
   const picture = thumbnail(info, lengthLabel(info));
+  let page = 0;
   let current: number | undefined;
   let describing = false;
 
@@ -36,7 +38,7 @@ export function drawInside(root: HTMLElement, result: unknown, host: Host): bool
       let words = opening(captions.lines, chapter, captions.complete);
       while (words === undefined) {
         // A long video takes several pages. Stop when nobody is waiting for them any more.
-        if (current !== index || !root.contains(status.node)) {
+        if (current !== index || !draw.current()) {
           openings.delete(index);
           return;
         }
@@ -45,9 +47,9 @@ export function drawInside(root: HTMLElement, result: unknown, host: Host): bool
       }
       openings.set(index, { state: "ready", words });
     } catch (err) {
-      openings.set(index, { state: "failed", reason: reasonOf(err) });
+      openings.set(index, { state: "failed", ...problem(err, "Couldn't read the captions of this video.") });
     }
-    if (current === index) redraw();
+    if (current === index) draw();
   };
 
   const toggle = (index: number, chapter: Chapter): void => {
@@ -57,19 +59,20 @@ export function drawInside(root: HTMLElement, result: unknown, host: Host): bool
       // The two together could outgrow the chat's frame.
       describing = false;
     }
-    status.clear();
-    redraw();
+    draw();
   };
 
   const describe = (): void => {
     describing = !describing;
     if (describing) current = undefined;
-    status.clear();
-    redraw();
+    draw();
   };
 
-  const askButton = (label: string, chapter?: Chapter): Child =>
-    canAsk && el("button", { class: "primary", "data-k": "ask", onclick: () => void status.send(askAbout(info, address, chapter)) }, label);
+  const turnTo = (next: number): void => {
+    page = next;
+    current = undefined;
+    draw();
+  };
 
   const openButton = (chapter?: Chapter): Child => {
     const link = watchUrl(info, chapter?.start);
@@ -91,16 +94,23 @@ export function drawInside(root: HTMLElement, result: unknown, host: Host): bool
     return el(
       "div",
       { class: "failed", role: "status" },
-      el("p", { class: "sm" }, el("span", { class: "bad" }, "Couldn't read the captions. "), found.reason),
-      el("button", { "data-k": "retry", "data-k-next": `c${index}`, onclick: () => { void loadOpening(index, chapter); redraw(); } }, "Try again"),
+      el("p", { class: "bad" }, found.sentence),
+      found.retry && el("button", { "data-k": "retry", "data-k-next": `c${index}`, onclick: () => { void loadOpening(index, chapter); draw(); } }, "Try again"),
     );
+  };
+
+  /** The buttons for the whole video or one chapter, with what became of them right below. */
+  const actions = (key: string, label: string, chapter?: Chapter): Child => {
+    const ask = canAsk && status.ask(key, label, () => askAbout(info, address, chapter));
+    const link = openButton(chapter);
+    return (ask || link) && el("div", { class: "actions" }, el("div", { class: "row" }, ask, link), status.under(key));
   };
 
   const row = (chapter: Chapter, index: number): HTMLElement => {
     const expanded = current === index;
     const parts = [
       el("span", { class: "time" }, clock(chapter.start)),
-      el("span", { class: expanded ? "t" : "" }, chapter.title),
+      el("span", { class: expanded ? "t" : "cut" }, chapter.title),
       el("span", { class: "muted sm" }, chapter.end === undefined ? "" : length(chapter.end - chapter.start)),
     ];
     // Without captions, links or messages there would be nothing inside.
@@ -112,29 +122,37 @@ export function drawInside(root: HTMLElement, result: unknown, host: Host): bool
         ? el("button", { class: "c", "data-k": `c${index}`, "aria-expanded": String(expanded), onclick: () => toggle(index, chapter) }, ...parts)
         : el("div", { class: "c" }, ...parts),
       expanded &&
-        el("div", { class: "in" }, openingLine(index, chapter), el("div", { class: "row" }, askButton("Summarize this part", chapter), openButton(chapter))),
+        el("div", { class: "in" }, openingLine(index, chapter), actions(String(index), "Ask about this part", chapter)),
     );
   };
 
   const description = (): Child =>
     info.description && el("div", { class: "desc sm", "data-s": "desc", tabindex: 0, role: "region", "aria-label": "Description" }, info.description);
 
-  const withChapters = (): Child[] => [
-    el("ul", { class: ["chapters", describing && "short", chapters.some(({ start }) => start >= 3600) && "hours"].filter(Boolean).join(" "), "data-s": "chapters", "aria-label": "Chapters" }, ...chapters.map(row)),
-    status.node,
-    info.description !== undefined &&
-      el("div", { class: "ft" }, el("button", { class: "plain", "data-k": "describe", "aria-expanded": String(describing), onclick: describe }, describing ? "Hide description" : "Show description")),
-    describing && description(),
-  ];
+  const withChapters = (): Child[] => {
+    const from = page * PAGE_SIZE;
+    const { back, next } = pager(page, chapters.length, PAGE_SIZE);
+    return [
+      el("ul", { class: chapters.some(({ start }) => start >= 3600) ? "chapters hours" : "chapters", "aria-label": "Chapters" }, ...chapters.slice(from, from + PAGE_SIZE).map((chapter, i) => row(chapter, from + i))),
+      (back || next || info.description) &&
+        el(
+          "div",
+          { class: "ft" },
+          back && el("button", { class: "plain", "data-k": "back", "data-k-next": "next", onclick: () => turnTo(page - 1) }, back),
+          next && el("button", { class: "plain", "data-k": "next", "data-k-next": "back", onclick: () => turnTo(page + 1) }, next),
+          info.description && el("button", { class: "plain last", "data-k": "describe", "aria-expanded": String(describing), onclick: describe }, describing ? "Hide description" : "Show description"),
+        ),
+      describing && description(),
+    ];
+  };
 
   const withoutChapters = (): Child[] => [
     el(
       "div",
       { class: "whole" },
       el("p", { class: "muted" }, info.hasCaptions ? "This video has no chapters." : "This video has no chapters, and no captions for Claude to read."),
-      el("div", { class: "row" }, askButton("Summarize this video"), openButton()),
+      actions("video", "Ask for a summary"),
     ),
-    status.node,
     description(),
   ];
 
@@ -142,15 +160,5 @@ export function drawInside(root: HTMLElement, result: unknown, host: Host): bool
     el("div", { class: "top" }, picture, el("div", {}, el("p", { class: "t" }, info.title), ...info.facts.map((line) => el("p", { class: "muted sm" }, line)))),
     ...(chapters.length ? withChapters() : withoutChapters()),
   ]);
-
-  /** Draws again and brings the end of the opened chapter into the list's view. */
-  function redraw(): void {
-    draw();
-    const list = root.querySelector(".chapters");
-    const open = list?.querySelector(".in");
-    if (!list || !open) return;
-    const below = open.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom;
-    if (below > 0) list.scrollTop += below;
-  }
   return true;
 }

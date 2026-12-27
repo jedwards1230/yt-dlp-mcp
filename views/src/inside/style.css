@@ -15,18 +15,9 @@
   font-size: 18px;
 }
 
-/*
- * Some videos have dozens of chapters, and a chat may cut a page off at 1000 px.
- * The first layer scrolls with the list and covers the shade once its end is in view.
- */
 .chapters {
   --time: 52px;
-  max-height: 520px;
-  overflow: auto;
   border-top: 1px solid var(--line);
-  background:
-    linear-gradient(transparent, var(--bg) 60%) bottom / 100% 48px no-repeat local,
-    linear-gradient(transparent, color-mix(in srgb, var(--ink) 16%, var(--bg))) bottom / 100% 14px no-repeat;
 }
 
 .chapters.hours {
@@ -77,9 +68,20 @@ button.c:hover {
   border-top: 1px solid var(--line);
 }
 
+.actions {
+  display: grid;
+  gap: 6px;
+}
+
 .ft {
+  display: flex;
+  flex-wrap: wrap;
   padding: 8px var(--pad);
   border-top: 1px solid var(--line);
+}
+
+.last {
+  margin-left: auto;
 }
 
 .desc {
@@ -108,13 +110,5 @@ button.c:hover {
 
   .in {
     padding-left: var(--pad);
-  }
-
-  .chapters {
-    max-height: 450px;
-  }
-
-  .chapters.short {
-    max-height: 300px;
   }
 }
