@@ -2,13 +2,20 @@ package mcpserver
 
 import (
 	"encoding/json"
+	"fmt"
+	"math"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/jedwards1230/yt-dlp-mcp/internal/mcpserver/views"
+	"github.com/jedwards1230/yt-dlp-mcp/internal/transcript"
+	"github.com/jedwards1230/yt-dlp-mcp/internal/urlguard"
+	"github.com/jedwards1230/yt-dlp-mcp/internal/ytdlp"
 )
 
 // uiMeta decodes the "ui" entry of a _meta map as a host would read it.
@@ -24,8 +31,10 @@ func uiMeta(t *testing.T, meta mcp.Meta) map[string]any {
 func TestAppToolLinks(t *testing.T) {
 	f := newFixture(t, "")
 	want := map[string]string{
-		"show_video_search": "ui://yt-dlp-mcp/shortlist",
-		"show_video_info":   "ui://yt-dlp-mcp/inside",
+		"show_video_search":     "ui://yt-dlp-mcp/shortlist",
+		"show_video_info":       "ui://yt-dlp-mcp/inside",
+		"show_video_transcript": "ui://yt-dlp-mcp/reader",
+		"show_video_moments":    "ui://yt-dlp-mcp/moments",
 	}
 	for tool, err := range f.session.Tools(t.Context(), nil) {
 		if err != nil {
@@ -49,6 +58,8 @@ func TestAppResources(t *testing.T) {
 	wantUI := map[string]map[string]any{
 		"ui://yt-dlp-mcp/shortlist": thumbnails,
 		"ui://yt-dlp-mcp/inside":    thumbnails,
+		"ui://yt-dlp-mcp/reader":    {"prefersBorder": true}, // loads nothing from anywhere
+		"ui://yt-dlp-mcp/moments":   thumbnails,
 	}
 	listed := 0
 	for res, err := range f.session.Resources(t.Context(), nil) {
@@ -84,7 +95,7 @@ func TestAppResources(t *testing.T) {
 // TestAppImageHosts ties the two halves together: a page builds its thumbnail
 // addresses itself, and a host blocks any the server did not declare.
 func TestAppImageHosts(t *testing.T) {
-	for _, a := range []app{shortlistApp, insideApp} {
+	for _, a := range []app{shortlistApp, insideApp, momentsApp} {
 		html, err := views.Source{}.HTML(a.name)
 		if err != nil {
 			t.Fatal(err)
@@ -147,5 +158,83 @@ func TestShowInfoTool(t *testing.T) {
 	}
 	if results[0] != results[1] {
 		t.Errorf("results differ:\n%s\n%s", results[0], results[1])
+	}
+}
+
+// TestShowTranscriptTool checks that show_video_transcript returns the first timed
+// page of what get_video_transcript returns, with the chapters, and that the
+// reader app's later pages come from the same yt-dlp run.
+func TestShowTranscriptTool(t *testing.T) {
+	f := newFixture(t, "")
+	shown := call[showTranscriptOutput](t, f, "show_video_transcript", map[string]any{"url": "vidManual01"})
+	plain := call[getTranscriptOutput](t, f, "get_video_transcript", map[string]any{
+		"url": "vidManual01", "timestamps": true, "limit": showTranscriptPage,
+	})
+	if shown.getTranscriptOutput != plain {
+		t.Errorf("page = %+v, want %+v", shown.getTranscriptOutput, plain)
+	}
+	if !strings.HasPrefix(shown.Text, "[00:") {
+		t.Errorf("text has no times: %q", shown.Text)
+	}
+	want := []chapterOut{{Start: "00:00", EndSeconds: 95, Title: "Intro"}, {Start: "01:35", StartSeconds: 95, EndSeconds: 754, Title: "Assembly"}}
+	if !slices.Equal(shown.Chapters, want) {
+		t.Errorf("chapters = %+v, want %+v", shown.Chapters, want)
+	}
+	if n := f.backend.calls.Load(); n != 1 {
+		t.Errorf("yt-dlp ran %d times, want 1", n)
+	}
+	if msg := callErr(t, f, "show_video_transcript", map[string]any{"url": "vidNoSubs00"}); !strings.HasPrefix(msg, "no subtitles in language") {
+		t.Errorf("error without captions = %q", msg)
+	}
+}
+
+// TestShowTranscriptPage checks that only the first page goes to the model: a
+// long transcript is read in the app.
+func TestShowTranscriptPage(t *testing.T) {
+	var data strings.Builder
+	data.WriteString("WEBVTT\n")
+	for i := range showTranscriptPage + 50 {
+		fmt.Fprintf(&data, "\n00:%02d:%02d.000 --> 00:59:59.000\nline %d\n", i/60, i%60, i)
+	}
+	allow, err := urlguard.NewAllowlist(urlguard.DefaultHosts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &server{
+		backend: &stubBackend{file: ytdlp.SubtitleFile{Info: ytdlp.VideoInfo{ID: "x"}, Lang: "en", Format: transcript.FormatVTT, Data: []byte(data.String())}},
+		allow:   allow, cache: newTranscriptCache(time.Minute, 2, 1<<20, time.Now), log: discardLogger(),
+	}
+	_, out, err := s.showTranscript(t.Context(), nil, showTranscriptInput{URL: "dQw4w9WgXcQ"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.Returned != showTranscriptPage || !out.HasMore || out.TotalSegments != showTranscriptPage+50 {
+		t.Errorf("returned %d of %d, more = %v", out.Returned, out.TotalSegments, out.HasMore)
+	}
+	// The app reads on with the track it was shown, not with this call's arguments.
+	s.backend = &stubBackend{}
+	_, rest, err := s.getTranscript(t.Context(), nil, getTranscriptInput{URL: out.URL, Lang: out.Lang, Source: out.Source, Offset: out.NextOffset})
+	if err != nil || rest.Returned != 50 {
+		t.Errorf("rest: returned %d, err = %v, want 50 lines from the cache", rest.Returned, err)
+	}
+}
+
+// TestChaptersAreBounded checks that a video can't flood the answer with
+// chapters, long titles or impossible times.
+func TestChaptersAreBounded(t *testing.T) {
+	chapters := slices.Repeat([]ytdlp.Chapter{{StartTime: 1e300, EndTime: -5, Title: strings.Repeat("é", maxChapterTitle+1)}}, maxChapters+1)
+	out, truncated := chaptersOut(chapters)
+	if len(out) != maxChapters || !truncated {
+		t.Fatalf("got %d chapters, truncated = %v", len(out), truncated)
+	}
+	want := chapterOut{Start: "2777:46:40", StartSeconds: maxChapterSecond, Title: strings.Repeat("é", maxChapterTitle-1) + "…"}
+	if out[0] != want {
+		t.Errorf("chapter = %+v, want %+v", out[0], want)
+	}
+	if got := chapterSecond(math.NaN()); got != 0 {
+		t.Errorf("chapterSecond(NaN) = %d, want 0", got)
+	}
+	if out, truncated := chaptersOut(chapters[:maxChapters]); len(out) != maxChapters || truncated {
+		t.Errorf("exactly the limit: %d chapters, truncated = %v", len(out), truncated)
 	}
 }

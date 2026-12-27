@@ -44,7 +44,8 @@ answers `404`.
   `YTDLP_MCP_TIMEOUT` expires (§7).
 - **Identity.** `initialize` reports `serverInfo.name` `yt-dlp-mcp` and the build
   version, and `instructions` describe the `search_videos`, `get_info`, `get_video_transcript` flow and
-  when to use `show_video_search` or `show_video_info` instead.
+  when to use `show_video_search`, `show_video_info`, `show_video_transcript` or
+  `show_video_moments` instead.
 - **Shutdown.** On `SIGTERM` or `SIGINT` the server stops accepting connections and
   gives in-flight calls 25 s, then closes the remaining connections, which cancels
   their calls on the terms of **Disconnects** above. Enforced by
@@ -99,7 +100,7 @@ that yt-dlp never starts for a rejected URL.
 
 ## §5 Tools
 
-Exactly six tools. Their names avoid generic verbs such as a bare `search` or
+Exactly eight tools. Their names avoid generic verbs such as a bare `search` or
 `get_transcript`, which other MCP servers also use, so they stay unique behind a
 gateway that does not prefix tool names (`search_videos` and `get_video_transcript`
 were `search` and `get_transcript` before v0.2.0). All are annotated read-only,
@@ -143,10 +144,12 @@ Output: `id`, `title`, `url`, `channel`, `channel_id`, `channel_url`, `channel_h
 `availability`, `language`, `age_limit`, `view_count`, `like_count`, `comment_count`,
 `description`, `description_truncated`, `description_length` (full length in
 characters), `chapters[]` of `start` (`mm:ss` or `hh:mm:ss`), `start_seconds`,
-`end_seconds`, `title`; `categories`, `tags`, `has_subtitles`, `subtitle_languages`
+`end_seconds`, `title` (at most 200 chapters, then `chapters_truncated` is true; titles are
+cut to 200 characters); `categories`, `tags`, `has_subtitles`, `subtitle_languages`
 (manual track codes), `has_automatic_captions`, `automatic_captions_original` (such as
 `en-orig`), `automatic_captions_count`. Enforced by `TestGetInfoTool`,
 `TestGetInfoErrors`, `TestDescriptionTruncation` (`internal/mcpserver/server_test.go`),
+`TestChaptersAreBounded` (`internal/mcpserver/apps_test.go`),
 `TestInfo` (`internal/ytdlp/runner_test.go`).
 
 ### §5.3 `list_subtitles`
@@ -242,6 +245,8 @@ results are the same either way.
 |---|---|---|---|---|
 | `shortlist` | `ui://yt-dlp-mcp/shortlist` | `show_video_search` | `get_info`, for a row the user opens, at most two at a time | thumbnails from `https://i.ytimg.com` |
 | `inside` | `ui://yt-dlp-mcp/inside` | `show_video_info` | `get_video_transcript`, once the user opens a chapter, one page at a time | the thumbnail from `https://i.ytimg.com` |
+| `reader` | `ui://yt-dlp-mcp/reader` | `show_video_transcript` | `get_video_transcript` for the next page, when the user nears the end of the text or searches, one page at a time | nothing |
+| `moments` | `ui://yt-dlp-mcp/moments` | `show_video_moments` | `show_video_moments`, when the user searches for another phrase or tries the missing videos again | thumbnails from `https://i.ytimg.com` |
 
 - **Link.** Only a tool made for showing something carries `_meta.ui.resourceUri`; every
   other tool carries no `ui` metadata. Enforced by `TestAppToolLinks`.
@@ -265,6 +270,61 @@ video for itself, often several in a row, and a host would open the app on each 
 calls. Enforced by `TestShowInfoTool` (`internal/mcpserver/apps_test.go`) and
 `TestDescriptionTruncation` (`internal/mcpserver/server_test.go`).
 
+### §5.8 `show_video_transcript`
+
+| Input | Type | Default | Rules |
+|---|---|---|---|
+| `url` | string | required | §4 |
+| `lang` | string | `en` | as in §5.4 |
+| `source` | string | `any` | as in §5.4 |
+
+A transcript for the user to read. Output: the fields of §5.4 for the first 200 caption
+lines with their times, plus `chapters[]` and `chapters_truncated` as in §5.2, all from one yt-dlp run. The rest is
+read with `get_video_transcript`, which finds the transcript in the server's cache. Links
+to the `reader` app (§5.6). It is a separate tool because the model reads transcripts for
+itself all the time, and a host would open the app on each of those calls. Enforced by
+`TestShowTranscriptTool`, `TestShowTranscriptPage` (`internal/mcpserver/apps_test.go`) and
+`TestTranscriptAsksForChapters` (`internal/ytdlp/runner_test.go`).
+
+### §5.9 `show_video_moments`
+
+| Input | Type | Default | Rules |
+|---|---|---|---|
+| `videos` | string[] | required | 1 to 6, each as in §4; a video named twice counts once |
+| `phrase` | string | required | 2 to 100 characters; matched word by word in this order, ignoring case and line breaks, from the start of a word, so a longer ending also counts |
+| `related` | string[] | none | up to 4 more phrases, each as `phrase`; only offered to the user, not searched |
+| `lang` | string | `en` | as in §5.4 |
+
+Finds where the videos say a phrase. Output: `summary`, `phrase`, `related[]`, `lang`,
+`complete` and `videos[]`, one entry for every video asked for, in that order: `url`,
+`video_id`, `title`, `channel`, `duration_seconds`, `duration`, `status`, `reason`, and for a
+searched video `lang`, `source`, `auto_translated` as in §5.4, `mentions` (how often it is
+said) and `moments[]` (`start`, `start_seconds`, `text`), at most 8, with `more_moments` when
+there are more. `text` is the sentence around the mention, or up to about 200 characters of it.
+
+| `status` | Meaning |
+|---|---|
+| `searched` | the captions were read; `mentions` is 0 when the phrase is not said |
+| `no_captions` | the video has none, or an empty track |
+| `other_language` | it has captions, but none in `lang` |
+| `failed` | yt-dlp failed; `reason` is the §6 message |
+| `not_finished` | time ran out first |
+
+- **Bounded in time.** The call answers within 24 s, since a client may give up after 30 s
+  or less. Runs still going are killed and their videos are `not_finished`; calling again
+  goes on from there, because every transcript read is in the server's cache (unless §3 turns it off). Enforced by
+  `TestMomentsStayInsideBudget`.
+- **Bounded in runs.** At most 3 yt-dlp runs at once for all calls of this tool together, on
+  top of the limit in §7, so one call can't take every default slot. Enforced by
+  `TestMomentsLimitRuns`.
+- **Never silently partial.** `complete` is false when a video is `failed` or `not_finished`,
+  and `summary` names each video that was not searched. A failed video does not fail the
+  call. Enforced by `TestMomentsReportEveryVideo` and `TestMomentsUnavailableVideo`.
+
+Links to the `moments` app (§5.6). Also covered by `TestMomentsEndToEnd`, `TestFindMoments`,
+`TestMomentsCanceled`, `TestMomentsRejectsBadInput` and `FuzzQuoteAround`
+(`internal/mcpserver/moments_test.go`).
+
 ## §6 Errors
 
 A failed tool call is an MCP tool result with `isError: true` and one text item that
@@ -283,6 +343,7 @@ what did not work. Enforced by `views/src/shared/shared.test.ts`.
 | playlist or channel URL | `could not find a video id in "…"; pass a single-video URL …` | `TestResolveRejects` |
 | `search_videos` or `show_video_search` without YouTube | `<tool name> uses YouTube, but www.youtube.com is not on this server's allowed host list` | `TestSearchNeedsYouTubeAllowed` |
 | bad query | `query is required`, `query is N characters; the limit is 200`, `query must not contain control characters or newlines` | `TestSearchTool` |
+| bad `show_video_moments` input | `phrase "…" is N characters; pass 2-100` (`related: ` in front for a related phrase), `related has N phrases; the limit is 4`, `videos names N videos; pass 1-6, and make a second call for more`; mostly caught by the input schema first | `TestMomentsRejectsBadInput` |
 | bad language | `language "…" is not a subtitle language code like "en", "pt-BR", "en-orig" or "en-eEY6OEpapPo"; call list_subtitles for the codes this video has` | `TestValidateLang`, `TestGetTranscriptErrors` |
 | video unavailable (removed, private, never existed) | `video "<id>" is unavailable: <reason>` (`the video is unavailable: …` when yt-dlp reported no id), from every URL tool. The reason is yt-dlp's last `ERROR:` line, else its last extractor warning, else `yt-dlp found no title, channel or other metadata for it; it may be private, removed or never have existed` | `TestUnavailableVideo`, `TestDecodeInfoUnavailable`, `TestUnavailableReason`, `TestUnavailableVideoTools`; live: `unavailable_video` in `TestLiveSmoke` |
 | missing language | `no subtitles in language "de"; available manual: en, fr; auto: en-orig, en, … (N more) (call list_subtitles for names)` (`manual `/`automatic ` before `subtitles` when `source` is set). When the video lists no tracks at all and yt-dlp warned why (a bot check, for example), `; yt-dlp warned: <warning>` follows | `TestTranscriptErrors`, `TestSummarizeAutomaticCaps`, `TestUnavailableVideo` |
@@ -319,8 +380,8 @@ the live subtest, `test/live/live_test.go`.
   of a video with no downloadable formats, but also makes yt-dlp report an unavailable
   video with exit status 0 and a placeholder record; the server recognizes that record
   (no id, or no title, channel or uploader of the extractor's own) and returns the §6
-  "unavailable" error instead. `get_video_transcript` also adds `--no-simulate` (`-O` implies
-  `--simulate`, which would skip writing subtitles),
+  "unavailable" error instead. `get_video_transcript`, `show_video_transcript` and `show_video_moments` also add
+  `--no-simulate` (`-O` implies `--simulate`, which would skip writing subtitles),
   `--extractor-args youtube:skip=translated_subs`, `--write-subs` and/or
   `--write-auto-subs`, `--sub-langs`, `--sub-format json3/vtt/srt`, `-P <scratch dir>`
   and `-o transcript`. The `--sub-langs` value is `<lang>` for `source=auto` and

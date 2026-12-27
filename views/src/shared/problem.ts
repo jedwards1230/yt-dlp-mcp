@@ -15,7 +15,8 @@ const KNOWN: readonly [RegExp, string, boolean][] = [
   [/timed out|server busy/i, "This took too long to load.", true],
   [/request was canceled/, "This was stopped before it finished.", true],
   [/^video .* is unavailable: |^the video is unavailable: /, "This video isn't available: it may be private, removed or not out yet.", false],
-  [/^(this video has no captions|no (manual |automatic )?subtitles in language)|which this server cannot convert|subtitle track is .* larger than/, "There are no captions to read for this video.", false],
+  [/^no (manual |automatic )?subtitles in language (?!.*available manual: none; auto: none)/, "This video has captions, but not the ones asked for.", false],
+  [/^no (manual |automatic )?subtitles in language |which this server cannot convert|subtitle track is .* larger than/, "There are no captions to read for this video.", false],
   [/single[- ]video|is not an http\(s\) URL|is not allowed; allowed hosts/, "This isn't the address of a video that can be opened here.", false],
   [/^query /, "The words to search for are missing or too long.", false],
 ];

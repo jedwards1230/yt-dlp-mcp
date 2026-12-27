@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { clip, clock, day, shortCount } from "./format.ts";
+import { marked, matcher } from "./highlight.ts";
 import { pager } from "./pager.ts";
 import { problem } from "./problem.ts";
 import { createQueue } from "./queue.ts";
@@ -106,7 +107,8 @@ test("a failure is told in one plain sentence", () => {
     ["the video is unavailable: yt-dlp found no title", /isn't available/, false],
     ['video "x" is unavailable: Sign in to confirm you’re not a bot', /turning down requests/, true],
     ["yt-dlp failed: HTTP Error 429: Too Many Requests", /turning down requests/, true],
-    ['no manual subtitles in language "de"; available manual: en; auto: none (call list_subtitles for names)', /no captions to read/, false],
+    ['no subtitles in language "en"; available manual: none; auto: none (call list_subtitles for names)', /no captions to read/, false],
+    ['no manual subtitles in language "de"; available manual: en; auto: none (call list_subtitles for names)', /has captions, but not the ones asked for/, false],
     ['the en track is only available as "ttml", which this server cannot convert (supported: json3, vtt, srt)', /no captions to read/, false],
     ["yt-dlp printed 2 line(s), expected 3; the URL may not point at a single video", /isn't the address of a video/, false],
     ['host "example.com" is not allowed; allowed hosts: www.youtube.com', /isn't the address of a video/, false],
@@ -150,4 +152,23 @@ test("a message goes out once, and a refused one can be sent again", async () =>
   assert.equal(draw("b").disabled, false);
   assert.doesNotMatch(root.textContent ?? "", /Sent/);
   assert.equal(draw("a").disabled, true);
+});
+
+test("a phrase is found whatever its case, spacing and apostrophes, and never read as a pattern", () => {
+  page();
+  const parts = (text: string, phrase: string) => marked(text, matcher(phrase)).map((part) => (part instanceof HTMLElement ? `[${part.textContent}]` : part)).join("");
+  assert.equal(parts("The Limit  screw. limit screws", " limit screw "), "The [Limit  screw]. [limit screw]s");
+  assert.equal(parts("Don’t. don't", "DON'T"), "[Don’t]. [don't]");
+  assert.equal(parts("a.b axb (c++) <b>", "a.b"), "[a.b] axb (c++) <b>");
+  assert.equal(parts("a.b axb (c++) <b>", "(c++)"), "a.b axb [(c++)] <b>");
+  assert.equal(parts("x-y and/or", "x-y"), "[x-y] and/or");
+  assert.equal(matcher(" a "), undefined);
+});
+
+test("with wordStart a match inside a word is none, as on the server", () => {
+  const all = (text: string, phrase: string): string[] => [...text.matchAll(matcher(phrase, true)!)].map(([found]) => found);
+  assert.deepEqual(all("changer, Hanger hangers éhanger 9hanger -hanger", "hanger"), ["Hanger", "hanger", "hanger"]);
+  // No spaces between words, and a phrase that starts with a sign.
+  assert.deepEqual(all("我喜欢面包", "面包"), ["面包"]);
+  assert.deepEqual(all("gcc++ x", "++"), ["++"]);
 });

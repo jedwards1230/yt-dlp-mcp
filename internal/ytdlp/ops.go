@@ -3,6 +3,7 @@ package ytdlp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -23,8 +24,10 @@ const (
 	searchTemplate = "%(.{id,title,url,channel,channel_id,duration,view_count,live_status})j"
 	infoTemplate   = "%(.{id,title,fulltitle,channel,channel_id,channel_url,uploader,uploader_id,duration,upload_date,release_date,timestamp,description,chapters,view_count,like_count,comment_count,tags,categories,webpage_url,live_status,availability,language,age_limit})j"
 	briefTemplate  = "%(.{id,title,fulltitle,channel,uploader,webpage_url,language,duration})j"
-	manualKeys     = "%(subtitles)l"
-	autoKeys       = "%(automatic_captions)l"
+	// A transcript run also answers for the chapters, so showing both takes one run.
+	transcriptTemplate = "%(.{id,title,fulltitle,channel,uploader,webpage_url,language,duration,chapters})j"
+	manualKeys         = "%(subtitles)l"
+	autoKeys           = "%(automatic_captions)l"
 	// The {name,ext} pair (not {name} alone) keeps every element non-empty:
 	// yt-dlp's traversal drops empty dicts, which would misalign names with
 	// keys for tracks that have no display name.
@@ -288,7 +291,7 @@ func (r *Runner) Transcript(ctx context.Context, target, lang string, src Source
 	if src != SourceAny && src != SourceManual && src != SourceAutomatic {
 		return out, &Error{Kind: KindInvalid, Msg: fmt.Sprintf("source %q is not one of \"manual\", \"auto\" or empty", src)}
 	}
-	templates := []string{briefTemplate, manualKeys, autoKeys}
+	templates := []string{transcriptTemplate, manualKeys, autoKeys}
 	build := func(dir string) []string {
 		args := slices.Clone(singleVideoArgs)
 		args = append(args,
@@ -376,7 +379,7 @@ func (r *Runner) Transcript(ctx context.Context, target, lang string, src Source
 			}
 			return nil
 		}
-		return &Error{Kind: KindNoSubtitles, Msg: noSubtitlesMessage(lang, src, out.Tracks, stderr)}
+		return noSubtitlesError(lang, src, out.Tracks, stderr)
 	})
 	return out, err
 }
@@ -423,11 +426,11 @@ func unsupportedMessage(code, lang, ext string, src Source, t Tracks) string {
 	return msg
 }
 
-// noSubtitlesMessage tells the agent what does exist. When the video lists
+// noSubtitlesError tells the agent what does exist. When the video lists
 // no tracks at all and yt-dlp warned about it (YouTube asking for a bot
-// check withholds every caption), the warning is appended: "none" alone
-// would claim the video has no captions.
-func noSubtitlesMessage(lang string, src Source, t Tracks, stderr string) string {
+// check withholds every caption), the warning is appended and is the error's
+// cause: "none" alone would claim the video has no captions.
+func noSubtitlesError(lang string, src Source, t Tracks, stderr string) *Error {
 	kind := ""
 	switch src {
 	case SourceManual:
@@ -443,13 +446,15 @@ func noSubtitlesMessage(lang string, src Source, t Tracks, stderr string) string
 	if len(t.Automatic) > 0 {
 		auto = summarizeAutomatic(t)
 	}
-	msg := fmt.Sprintf("no %ssubtitles in language %q; available manual: %s; auto: %s (call list_subtitles for names)", kind, lang, manual, auto)
+	e := &Error{Kind: KindNoSubtitles}
+	e.Msg = fmt.Sprintf("no %ssubtitles in language %q; available manual: %s; auto: %s (call list_subtitles for names)", kind, lang, manual, auto)
 	if len(t.Manual) == 0 && len(t.Automatic) == 0 {
 		if reason := ytdlpReason(stderr, ""); reason != "" {
-			msg += "; yt-dlp warned: " + reason
+			e.Msg += "; yt-dlp warned: " + reason
+			e.Err = errors.New(reason)
 		}
 	}
-	return msg
+	return e
 }
 
 // summarizeAutomatic lists the original-language track first and caps the

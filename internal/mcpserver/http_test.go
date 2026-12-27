@@ -25,6 +25,7 @@ func discardLogger() *slog.Logger { return slog.New(slog.DiscardHandler) }
 // context (to test shutdown and cancellation).
 type stubBackend struct {
 	info    ytdlp.VideoInfo
+	file    ytdlp.SubtitleFile
 	block   bool
 	started chan struct{}
 	ended   atomic.Bool
@@ -49,7 +50,7 @@ func (s *stubBackend) Subtitles(context.Context, string) (ytdlp.VideoInfo, ytdlp
 }
 
 func (s *stubBackend) Transcript(context.Context, string, string, ytdlp.Source) (ytdlp.SubtitleFile, error) {
-	return ytdlp.SubtitleFile{}, nil
+	return s.file, nil
 }
 
 func stubServer(t *testing.T, b Backend) *mcp.Server {

@@ -4,10 +4,11 @@
 
 Guidance for coding agents working in this repository.
 
-**yt-dlp-mcp** is a read-only MCP server: six tools (`search_videos`, `get_info`,
-`list_subtitles`, `get_video_transcript`, `show_video_search`, `show_video_info`) over streamable HTTP, each answered by running the
-`yt-dlp` executable with a locked-down argv and trimming what it prints or writes. yt-dlp
-fetches almost any URL and runs a JavaScript runtime, so the design treats it as
+**yt-dlp-mcp** is a read-only MCP server: eight tools (`search_videos`, `get_info`,
+`list_subtitles`, `get_video_transcript`, `show_video_search`, `show_video_info`,
+`show_video_transcript`, `show_video_moments`) over streamable HTTP, each answered by
+running the `yt-dlp` executable with a locked-down argv and trimming what it prints or
+writes. yt-dlp fetches almost any URL and runs a JavaScript runtime, so the design treats it as
 untrusted machinery: a host allowlist in front, a fixed flag set, hard limits behind.
 
 - [docs/CONTRACT.md](docs/CONTRACT.md): the external contract, each clause citing its
@@ -103,8 +104,9 @@ Which tests enforce each one, and what a break would look like:
 - **Testdata is byte-exact.** Fixtures keep real quirks (CRLF in `manual.srt`, trailing
   spaces in `auto.vtt`), so pre-commit skips `testdata/`; never let an editor normalize
   them. A golden diff is a behavior change, never a way to turn a test green.
-- **A client opens a linked app on every call.** So `search_videos` and `get_info` stay
-  unlinked and each app has its own tool, `show_video_search` and `show_video_info`.
+- **A client opens a linked app on every call.** So `search_videos`, `get_info` and
+  `get_video_transcript` stay unlinked and each app has its own tool: `show_video_search`,
+  `show_video_info`, `show_video_transcript` and `show_video_moments`.
   `TestAppToolLinks` lists the allowed links.
 - **YouTube answers a missing thumbnail with a picture**, 120x90 and grey, which a browser
   draws like any other. `views/src/shared/thumbnail.ts` tells it by its width.

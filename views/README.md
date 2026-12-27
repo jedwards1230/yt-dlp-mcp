@@ -30,7 +30,7 @@ YTDLP_MCP_YTDLP_PATH=$PWD/../internal/ytdlp/testdata/fake-yt-dlp \
 
 Connect any client that supports MCP Apps, such as `examples/basic-host` in
 [ext-apps](https://github.com/modelcontextprotocol/ext-apps), and call
-`show_video_search` or `show_video_info`.
+`show_video_search`, `show_video_info`, `show_video_transcript` or `show_video_moments`.
 
 ## Layout
 
@@ -40,8 +40,9 @@ Connect any client that supports MCP Apps, such as `examples/basic-host` in
 - `src/shared/`: for all apps. `host.ts` connects to the client and covers waiting, errors and
   cancellation; `dom.ts` builds elements and keeps keyboard focus across redraws; `queue.ts`
   limits concurrent tool calls; `video.ts` and `thumbnail.ts` handle links and pictures;
-  `transcript.ts` reads captions page by page; `message.ts` and `status.ts` send messages to
-  the chat in the user's name; `problem.ts` turns an error into a sentence for the person;
+  `transcript.ts` reads captions page by page and `highlight.ts` finds a phrase in them;
+  `message.ts` and `status.ts` send messages to the chat in the user's name;
+  `problem.ts` turns an error into a sentence for the person;
   `base.css` maps the client's theme; `testing.ts` is the fake host for tests.
 
 ## Rules

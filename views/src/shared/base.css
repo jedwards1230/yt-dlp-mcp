@@ -60,6 +60,29 @@ button:hover {
   border-color: color-mix(in srgb, var(--ink) 30%, var(--bg));
 }
 
+input {
+  min-width: 0;
+  min-height: 40px;
+  padding: 0.35em 0.6em;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--raised);
+  color: inherit;
+  /* 16 px, or a phone zooms in when the field is tapped. */
+  font: 16px/1.5 var(--font);
+}
+
+input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+mark {
+  border-radius: 2px;
+  background: light-dark(#ffdf70, #e8bf45);
+  color: #2a2000;
+}
+
 button.primary {
   border-color: var(--main);
   background: var(--main);
@@ -68,7 +91,8 @@ button.primary {
 }
 
 @container app (max-width: 520px) {
-  button {
+  button,
+  input {
     min-height: 44px;
   }
 }

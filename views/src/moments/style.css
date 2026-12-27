@@ -1,0 +1,127 @@
+.bar {
+  display: grid;
+  gap: 10px;
+  padding: 12px var(--pad);
+}
+
+.find {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.busy {
+  opacity: 0.5;
+}
+
+.list li {
+  display: grid;
+  grid-template: auto 1fr / 112px minmax(0, 1fr);
+  gap: 4px 14px;
+  align-items: start;
+  padding: 14px var(--pad);
+  border-top: 1px solid var(--line);
+}
+
+.list .pic {
+  grid-row: span 2;
+}
+
+/* All quotes of a video lie on top of each other. */
+.quotes {
+  display: grid;
+}
+
+.quotes p {
+  grid-area: 1 / 1;
+}
+
+.quotes .off {
+  visibility: hidden;
+}
+
+.source {
+  margin-top: 4px;
+}
+
+.list .row {
+  margin-top: 10px;
+}
+
+.missed,
+.ft,
+.failed {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  padding: 12px var(--pad);
+  border-top: 1px solid var(--line);
+}
+
+.missed ul {
+  display: grid;
+  gap: 10px;
+  width: 100%;
+}
+
+.missed li {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+}
+
+.act {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.ask {
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+  text-align: right;
+}
+
+@container app (max-width: 520px) {
+  .list li {
+    grid-template-columns: 84px minmax(0, 1fr);
+    gap: 8px 12px;
+    padding-block: 12px;
+  }
+
+  /* The words and buttons take the full width, under the picture. */
+  .list .pic {
+    grid-row: auto;
+  }
+
+  .list .t {
+    align-self: center;
+  }
+
+  .said {
+    grid-column: 1 / -1;
+  }
+
+  /* One row that scrolls sideways; the padding leaves room for the focus ring. */
+  .chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin: -3px calc(var(--pad) * -1) -3px -3px;
+    padding: 3px var(--pad) 3px 3px;
+    scrollbar-width: none;
+  }
+
+  .chips button {
+    flex: none;
+  }
+}

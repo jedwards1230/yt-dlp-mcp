@@ -32,8 +32,21 @@ var shortlistApp = app{
 var insideApp = app{
 	name:        "inside",
 	title:       "Look inside one video",
-	description: "One video's chapters and description. The user opens a chapter to see how it starts, asks for a summary of it, or plays the video from there.",
+	description: "One video's chapters and description. The user opens a chapter to see how it starts, asks about it, or plays the video from there.",
 	imageHosts:  []string{"https://i.ytimg.com"},
+}
+
+var momentsApp = app{
+	name:        "moments",
+	title:       "Find the moment",
+	description: "Where several videos talk about something, with the words around it. The user looks for other phrases, plays a video from the moment, or asks for a summary.",
+	imageHosts:  []string{"https://i.ytimg.com"},
+}
+
+var readerApp = app{
+	name:        "reader",
+	title:       "Read the transcript",
+	description: "One video's transcript to read and search. The user picks a part to ask about, or plays the video from there.",
 }
 
 func (a app) uri() string { return "ui://yt-dlp-mcp/" + a.name }

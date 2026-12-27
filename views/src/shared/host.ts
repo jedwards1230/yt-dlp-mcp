@@ -48,7 +48,7 @@ export function startApp(options: AppOptions): void {
   const app = new App({ name: options.name, version: "1.0.0" });
 
   // Every handler is registered before connect(), or an early result is lost.
-  app.ontoolinput = ({ arguments: args }) => showState(root, options.loading(args ?? {}));
+  app.ontoolinput = (input) => showState(root, options.loading(input.arguments ?? {}));
 
   app.ontoolresult = (result) => {
     try {
