@@ -167,6 +167,13 @@ test("without any captions there is nothing to search", () => {
   assert.equal(root.querySelectorAll("input, button").length, 0);
 });
 
+test("the search goes away once trying again shows that no video has captions", async () => {
+  const { root } = open(search([lost(1, "not_finished")]), { callTool: async () => search([lost(1, "no_captions")]) });
+  press(root, "again");
+  await settle();
+  assert.equal(root.querySelectorAll("input, button").length, 0);
+});
+
 test("another phrase searches the same videos, except those without captions", async () => {
   const answers: ((value: unknown) => void)[] = [];
   const { root, host } = open(usual(), { callTool: () => new Promise((resolve) => answers.push(resolve)) });

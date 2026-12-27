@@ -180,10 +180,9 @@ export function drawMoments(root: HTMLElement, result: unknown, host: Host): boo
     ];
   };
 
-  // Whether a video has captions does not depend on the phrase, so this stays.
-  const canSearch = host.canCallTools && videos.some(searchable);
-
   const draw = mount(root, () => {
+    // No phrase is said in videos without captions.
+    const canSearch = host.canCallTools && videos.some(searchable);
     line.textContent = searching ? "Searching…" : failure ? "" : outcome(phrase, group(videos));
     return [
       el(
