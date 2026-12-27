@@ -35,7 +35,7 @@ const segmentOverhead = 32
 // transcriptSize approximates the memory a cached transcript holds, which
 // the segments' text dominates.
 func transcriptSize(t *cachedTranscript) int64 {
-	n := int64(len(t.videoID) + len(t.title) + len(t.url) + len(t.lang))
+	n := int64(len(t.videoID) + len(t.title) + len(t.url) + len(t.lang) + len(t.channel))
 	for _, s := range t.segments {
 		n += int64(len(s.Text)) + segmentOverhead
 	}

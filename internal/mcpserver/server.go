@@ -1,6 +1,7 @@
-// Package mcpserver exposes the six read-only yt-dlp tools (search_videos,
+// Package mcpserver exposes the seven read-only yt-dlp tools (search_videos,
 // show_video_search, get_info, show_video_info, list_subtitles,
-// get_video_transcript) as an MCP server and serves it over streamable HTTP.
+// get_video_transcript, show_video_moments) as an MCP server and serves it over
+// streamable HTTP.
 // search_videos and get_video_transcript name the video so they stay unique
 // beside other servers' generic search and get_transcript tools behind a
 // gateway that does not prefix tool names.
@@ -9,6 +10,7 @@
 // MCP App attached: a host that supports apps draws the result as a page the
 // user can act in. The app is a ui:// resource (see app and package views);
 // clients without app support get the same text result as from the plain tool.
+// show_video_moments, which searches what several videos say, has an app too.
 //
 // Every URL argument is resolved through urlguard before ytdlp is called, and
 // every result is bounded: search is capped at 25 hits, descriptions are
@@ -81,12 +83,17 @@ type server struct {
 	allow   *urlguard.Allowlist
 	cache   *transcriptCache
 	log     *slog.Logger
+	// momentSlots and momentsBudget bound show_video_moments, which starts
+	// several yt-dlp runs per call.
+	momentSlots   chan struct{}
+	momentsBudget time.Duration
 }
 
 const instructions = "Read-only access to online video metadata and transcripts through yt-dlp. " +
 	"Typical flow: search_videos → get_info or list_subtitles → get_video_transcript, paginating with next_offset. " +
 	"When the user wants to choose from the results themselves, call show_video_search instead of search_videos. " +
 	"When the user wants to look at one video themselves, call show_video_info instead of get_info. " +
+	"When the user wants to find where one or more videos talk about something, call show_video_moments. " +
 	"Nothing is ever downloaded. URL arguments accept a video URL or a bare 11-character YouTube video id; " +
 	"only http(s) URLs on the server's host allowlist are accepted."
 
@@ -101,6 +108,9 @@ func New(opts Options) *mcp.Server {
 		allow:   opts.Allowlist,
 		cache:   newTranscriptCache(opts.CacheTTL, cacheEntries, cacheBytes, time.Now),
 		log:     log,
+
+		momentSlots:   make(chan struct{}, momentRuns),
+		momentsBudget: momentsBudget,
 	}
 	srv := mcp.NewServer(&mcp.Implementation{Name: "yt-dlp-mcp", Version: version.Value}, &mcp.ServerOptions{
 		Instructions: instructions,
@@ -168,6 +178,19 @@ func New(opts Options) *mcp.Server {
 			map[string][]any{"source": {"any", "manual", "auto"}},
 		),
 	}, s.getTranscript)
+
+	registerApp(srv, views.Source{Dir: opts.ViewsDir}, momentsApp)
+	mcp.AddTool(srv, &mcp.Tool{
+		Meta: momentsApp.toolMeta(),
+		Name: "show_video_moments",
+		Description: fmt.Sprintf("Search what is said in 1-%d videos for a phrase and show the user each place: the words around it and a button that ", maxMomentVideos) +
+			"plays the video from there. Call it when the user wants to find or watch where videos talk about something, not to read a transcript for " +
+			"yourself (get_video_transcript). Pass a short phrase as people say it, not a question, and put likely alternatives in `related`. " +
+			fmt.Sprintf("Answers within %d seconds: when `complete` is false, tell the user which videos the summary names as not searched; ", momentsBudget/time.Second) +
+			"calling again continues with those. Do not repeat the quotes in your reply.",
+		Annotations: readOnly("Find where videos say something"),
+		InputSchema: momentsSchema(),
+	}, s.showMoments)
 
 	return srv
 }
