@@ -133,6 +133,17 @@ func New(opts Options) *mcp.Server {
 		InputSchema: inputSchema[getInfoInput](nil, nil),
 	}, s.getInfo)
 
+	registerApp(srv, views.Source{Dir: opts.ViewsDir}, insideApp)
+	mcp.AddTool(srv, &mcp.Tool{
+		Meta: insideApp.toolMeta(),
+		Name: "show_video_info",
+		Description: "Show the user one video: picture, title, date, counts, the full description, and its chapters, which they can open, ask you " +
+			"about, or play. Call it when the user wants to look at a video or see what it covers, not for your own research: get_info returns " +
+			"the same data without showing anything. Runs the lookup itself, so do not call get_info first. Do not repeat the chapters in your reply.",
+		Annotations: readOnly("Show a video's chapters"),
+		InputSchema: inputSchema[showInfoInput](nil, nil),
+	}, s.showInfo)
+
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "list_subtitles",
 		Description: "List a video's subtitle languages, split into manual (uploaded) tracks and automatic (speech-recognition) captions. " +

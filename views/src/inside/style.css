@@ -1,0 +1,105 @@
+.top {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  padding: var(--pad);
+}
+
+.top p {
+  margin-top: 5px;
+}
+
+.top .t {
+  margin-top: 0;
+  font-size: 18px;
+}
+
+/* Some videos have dozens of chapters, and a chat may cut a page off at 1000 px. */
+.chapters {
+  max-height: 520px;
+  overflow: auto;
+}
+
+.chapters li {
+  border-top: 1px solid var(--line);
+}
+
+.c {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 9px var(--pad);
+}
+
+button.c {
+  border-radius: 0;
+  outline-offset: -2px;
+}
+
+button.c:hover {
+  background: var(--surface);
+}
+
+.in {
+  display: grid;
+  gap: 10px;
+  padding: 0 var(--pad) 14px calc(var(--pad) + 60px);
+}
+
+.origin {
+  display: block;
+  margin-top: 4px;
+}
+
+.whole {
+  display: grid;
+  gap: 10px;
+  padding: 12px var(--pad);
+  border-top: 1px solid var(--line);
+}
+
+.ft {
+  padding: 8px var(--pad);
+  border-top: 1px solid var(--line);
+}
+
+.desc {
+  max-height: 190px;
+  padding: 0 var(--pad) 14px;
+  overflow: auto;
+  outline-offset: -2px;
+  white-space: pre-line;
+}
+
+.whole ~ .desc {
+  max-height: 320px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+@container app (max-width: 520px) {
+  .top {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .top .pic {
+    aspect-ratio: 2 / 1;
+  }
+
+  .in {
+    padding-left: var(--pad);
+  }
+
+  .chapters {
+    max-height: 470px;
+  }
+
+  .chapters.short {
+    max-height: 300px;
+  }
+}
