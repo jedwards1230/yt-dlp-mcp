@@ -3,7 +3,8 @@ import test from "node:test";
 import { showState } from "../shared/dom.ts";
 import type { Host } from "../shared/host.ts";
 import { fakeHost, page, settle, type FakeHost } from "../shared/testing.ts";
-import { ask, details, facts, lengthLabel, pager, parseSearch } from "./model.ts";
+import { lengthLabel } from "../shared/video.ts";
+import { ask, details, facts, pager, parseSearch } from "./model.ts";
 import { drawShortlist } from "./view.ts";
 
 const video = (n: number, over: Record<string, unknown> = {}) => ({

@@ -45,17 +45,6 @@
   justify-items: start;
 }
 
-.sent {
-  padding: 10px var(--pad);
-  background: var(--accent-soft);
-  font-size: 13px;
-}
-
-/* Kept in the page while empty: a live region that appears with its text may not be read out. */
-.sent:empty {
-  padding: 0;
-}
-
 .bot {
   display: flex;
   gap: 10px;

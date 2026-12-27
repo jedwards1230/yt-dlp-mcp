@@ -1,6 +1,7 @@
 /** @file What the shortlist app knows and says, with no DOM so it can be tested directly. */
 
 import { clip, day, plural, shortCount } from "../shared/format.ts";
+import { quoted, type Message } from "../shared/message.ts";
 import { count, isObject, text } from "../shared/result.ts";
 
 export interface Video {
@@ -48,13 +49,6 @@ export function facts(video: Video): string {
   return video.channel ? `${clip(video.channel, 80)}, ${views}` : views.replace(/^n/, "N");
 }
 
-/** The corner label: a length, or what a video without one is. */
-export function lengthLabel(video: Video): string | undefined {
-  if (video.live === "is_live") return "Live";
-  if (video.live === "is_upcoming") return "Upcoming";
-  return video.duration;
-}
-
 /** The sentence under an opened row, from get_info. A field the site did not report is left out. */
 export function details(info: unknown): string {
   if (!isObject(info)) return "No details came back for this video.";
@@ -69,28 +63,9 @@ export function details(info: unknown): string {
   return [uploaded && `Uploaded ${uploaded}`, chapters ? plural(chapters, "chapter") : "No chapters", captions].filter(Boolean).join(". ") + ".";
 }
 
-export interface Ask {
-  /** The message for the chat, with a link per video so the model can act on them. */
-  message: string;
-  /** The same request in one short line, for the app itself. */
-  shown: string;
-}
-
 const SHOWN_TITLES = 3;
 
-const PLAIN: Record<string, string> = { "[": "(", "]": ")", "<": "‹", ">": "›", "`": "'", "\\": "/", "“": '"', "”": '"' };
-
-/**
- * An uploader's words for a message sent in the user's name. The chat may render
- * Markdown or HTML, so the characters that make links, images, tags and code are
- * swapped for lookalikes: a title must not turn into a link to somewhere else, nor
- * close its own quotes.
- */
-function quoted(words: string): string {
-  return `“${words.replace(/[[\]<>`\\“”]/g, (char) => PLAIN[char] ?? "")}”`;
-}
-
-export function ask(videos: readonly Video[], linkOf: (video: Video) => string | undefined): Ask {
+export function ask(videos: readonly Video[], linkOf: (video: Video) => string | undefined): Message {
   const [first] = videos;
   if (!first) throw new Error("no videos picked");
   const links = videos.map((video) => `- ${quoted(video.title)}: ${linkOf(video) ?? quoted(video.id)}`).join("\n");

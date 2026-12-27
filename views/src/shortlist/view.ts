@@ -4,9 +4,10 @@ import { el, mount, showState, type Child } from "../shared/dom.ts";
 import { clip, plural } from "../shared/format.ts";
 import type { Host } from "../shared/host.ts";
 import { createQueue } from "../shared/queue.ts";
+import { statusLine } from "../shared/status.ts";
 import { thumbnail } from "../shared/thumbnail.ts";
-import { isYouTube, watchUrl } from "../shared/video.ts";
-import { ask, details, facts, lengthLabel, PAGE_SIZE, pager, parseSearch, type Video } from "./model.ts";
+import { isYouTube, lengthLabel, watchUrl } from "../shared/video.ts";
+import { ask, details, facts, PAGE_SIZE, pager, parseSearch, type Video } from "./model.ts";
 
 /** Two of the server's four yt-dlp slots (its default), so the model's own calls still get through. */
 const INFO_CALLS = 2;
@@ -30,19 +31,13 @@ export function drawShortlist(root: HTMLElement, result: unknown, host: Host): b
   const pictures = new Map<string, HTMLElement>();
   let page = 0;
   let openId: string | undefined;
-  let sending = false;
-  // One live region for the whole visit, or screen readers miss what appears in it.
-  const status = el("p", { class: "sent", role: "status" });
+  const status = statusLine(host);
 
   // Built when its page is first shown, then reused, so drawing again does not load the picture again.
   const pictureOf = (video: Video): HTMLElement => {
     const picture = pictures.get(video.id) ?? thumbnail(video, lengthLabel(video));
     pictures.set(video.id, picture);
     return picture;
-  };
-
-  const say = (...parts: Child[]): void => {
-    status.replaceChildren(...parts.filter((part) => part instanceof Node || typeof part === "string"));
   };
 
   // Dates, chapters and captions take one yt-dlp run per video, so only an opened row asks for them.
@@ -53,7 +48,7 @@ export function drawShortlist(root: HTMLElement, result: unknown, host: Host): b
     try {
       const info = await queue(
         () => host.callTool("get_info", { url }),
-        () => openId === video.id && root.contains(status),
+        () => openId === video.id && root.contains(status.node),
       );
       if (info === undefined && openId !== video.id) infos.delete(video.id);
       else infos.set(video.id, { state: "ready", line: details(info) });
@@ -66,13 +61,13 @@ export function drawShortlist(root: HTMLElement, result: unknown, host: Host): b
   const toggle = (video: Video): void => {
     openId = openId === video.id ? undefined : video.id;
     if (openId) void loadInfo(video);
-    if (!sending) say();
+    status.clear();
     draw();
   };
 
   const keep = (video: Video): void => {
     if (!kept.delete(video.id)) kept.add(video.id);
-    if (!sending) say();
+    status.clear();
     draw();
   };
 
@@ -82,27 +77,12 @@ export function drawShortlist(root: HTMLElement, result: unknown, host: Host): b
     draw();
   };
 
-  const send = async (): Promise<void> => {
-    if (sending || kept.size === 0) return;
-    const { message, shown } = ask(videos.filter((video) => kept.has(video.id)), watchUrl);
-    sending = true;
+  const send = (): void => {
+    if (status.sending || kept.size === 0) return;
     // An opened row and the sent message together could outgrow the chat's frame.
     openId = undefined;
     draw();
-    say("Sending to chat…");
-    try {
-      await host.sendMessage(message);
-      say(el("b", {}, "Sent to chat: "), shown);
-    } catch {
-      say(el("span", { class: "bad" }, "The chat didn't take the message. Your picks are still here."));
-    } finally {
-      sending = false;
-    }
-  };
-
-  const open = (url: string): void => {
-    say();
-    host.openLink(url).catch(() => say(el("span", { class: "bad" }, "The link wasn't opened.")));
+    void status.send(ask(videos.filter((video) => kept.has(video.id)), watchUrl), "Your picks are still here.");
   };
 
   const infoLine = (video: Video): Child => {
@@ -152,7 +132,7 @@ export function drawShortlist(root: HTMLElement, result: unknown, host: Host): b
           "div",
           { class: "more" },
           infoLine(video),
-          link && el("div", {}, el("button", { "data-k": "open", onclick: () => open(link) }, isYouTube(video) ? "Open on YouTube" : "Open the video page")),
+          link && el("div", {}, el("button", { "data-k": "open", onclick: () => status.open(link) }, isYouTube(video) ? "Open on YouTube" : "Open the video page")),
         ),
     );
   };
@@ -170,13 +150,13 @@ export function drawShortlist(root: HTMLElement, result: unknown, host: Host): b
         next && el("button", { class: "plain", "data-k": "next", "data-k-next": "back", onclick: () => turnTo(page + 1) }, next),
       ),
       host.canSendMessages &&
-        el("button", { class: "primary", "data-k": "go", disabled: kept.size === 0, onclick: () => void send() }, kept.size ? `Ask Claude about ${plural(kept.size, "video")}` : "Keep some first"),
+        el("button", { class: "primary", "data-k": "go", disabled: kept.size === 0, onclick: send }, kept.size ? `Ask Claude about ${plural(kept.size, "video")}` : "Keep some first"),
     );
   };
 
   const draw = mount(root, () => [
     el("ul", { class: "list", "aria-label": search.query ? `Videos found for ${search.query}` : "Videos found" }, ...videos.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(row)),
-    status,
+    status.node,
     bottom(),
   ]);
   return true;

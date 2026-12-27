@@ -108,6 +108,22 @@ button:disabled {
   color: var(--bad);
 }
 
+.time {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* What became of a message or a link. Takes no room while it is empty. */
+.sent {
+  padding: 10px var(--pad);
+  background: var(--accent-soft);
+  font-size: 13px;
+}
+
+.sent:empty {
+  padding: 0;
+}
+
 .state {
   display: grid;
   gap: 4px;

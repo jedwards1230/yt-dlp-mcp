@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clip, day, shortCount } from "./format.ts";
+import { clip, clock, day, shortCount } from "./format.ts";
 import { createQueue } from "./queue.ts";
 import { errorText, structuredOf } from "./result.ts";
 import { settle } from "./testing.ts";
@@ -20,6 +20,10 @@ test("day never shifts with the time zone and rejects anything but a date", () =
 test("clip keeps one line, drops control and direction characters, and never splits a character", () => {
   assert.equal(clip(" a\n\n\tb\u202e c ", 20), "a b c");
   assert.equal(clip("🍞🍞🍞🍞", 3), "🍞🍞…");
+});
+
+test("clock", () => {
+  assert.deepEqual([0, 9.9, 398, 3738, -4].map(clock), ["0:00", "0:09", "6:38", "1:02:18", "0:00"]);
 });
 
 test("structuredOf falls back to the JSON text item", () => {
@@ -45,6 +49,8 @@ test("thumbnails come from YouTube's image host only, and only for a YouTube vid
 
 test("watchUrl opens web addresses only", () => {
   assert.equal(watchUrl({ id: "sampleSd001", url: "https://youtu.be/sampleSd001?si=x" }), "https://www.youtube.com/watch?v=sampleSd001");
+  assert.equal(watchUrl({ id: "sampleSd001", url: "https://youtu.be/sampleSd001" }, 398.7), "https://www.youtube.com/watch?v=sampleSd001&t=398s");
+  assert.equal(watchUrl({ id: "9", url: "https://videos.example.org/9" }, 398), "https://videos.example.org/9");
   assert.equal(watchUrl({ id: "9", url: "https://videos.example.org/9" }), "https://videos.example.org/9");
   assert.equal(watchUrl({ id: "9", url: "javascript:alert(1)" }), undefined);
 });
