@@ -4,6 +4,7 @@ import { el, mount, showState, type Child } from "../shared/dom.ts";
 import { clip, plural } from "../shared/format.ts";
 import type { Host } from "../shared/host.ts";
 import { createQueue } from "../shared/queue.ts";
+import { reasonOf } from "../shared/result.ts";
 import { statusLine } from "../shared/status.ts";
 import { thumbnail } from "../shared/thumbnail.ts";
 import { isYouTube, lengthLabel, watchUrl } from "../shared/video.ts";
@@ -53,7 +54,7 @@ export function drawShortlist(root: HTMLElement, result: unknown, host: Host): b
       if (info === undefined && openId !== video.id) infos.delete(video.id);
       else infos.set(video.id, { state: "ready", line: details(info) });
     } catch (err) {
-      infos.set(video.id, { state: "failed", reason: clip(err instanceof Error ? err.message : String(err), 200) });
+      infos.set(video.id, { state: "failed", reason: reasonOf(err) });
     }
     if (openId === video.id) draw();
   };

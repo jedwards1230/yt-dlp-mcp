@@ -39,7 +39,7 @@ Connect any client that supports MCP Apps, such as `examples/basic-host` in
 - `src/shared/`: for all apps. `host.ts` connects to the client and covers waiting, errors and
   cancellation; `dom.ts` builds elements and keeps keyboard focus across redraws; `queue.ts`
   limits concurrent tool calls; `video.ts` and `thumbnail.ts` handle links and pictures;
-  `message.ts` and `status.ts` send messages to the chat in the user's name;
+  `transcript.ts` reads captions page by page; `message.ts` and `status.ts` send messages to the chat in the user's name;
   `base.css` maps the client's theme; `testing.ts` is the fake host for tests.
 
 ## Rules
