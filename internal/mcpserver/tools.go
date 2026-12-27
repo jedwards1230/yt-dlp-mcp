@@ -379,6 +379,7 @@ type cachedTranscript struct {
 	segments                  []transcript.Segment
 	channel                   string
 	duration                  *float64
+	otherTracks               bool // set with an error: the video has captions, but not the ones asked for
 }
 
 // source names the kind of track the way the tools report it.
@@ -462,8 +463,9 @@ func (s *server) fetchTranscript(ctx context.Context, target urlguard.Target, la
 	}
 	if err != nil {
 		if t.title == "" {
-			t = nil
+			return nil, err
 		}
+		t.otherTracks = len(f.Tracks.Manual)+len(f.Tracks.Automatic) > 0
 		return t, err
 	}
 	segs, err := transcript.Parse(f.Data, f.Format)

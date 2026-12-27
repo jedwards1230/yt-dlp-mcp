@@ -3,6 +3,7 @@ package ytdlp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -376,7 +377,7 @@ func (r *Runner) Transcript(ctx context.Context, target, lang string, src Source
 			}
 			return nil
 		}
-		return &Error{Kind: KindNoSubtitles, Msg: noSubtitlesMessage(lang, src, out.Tracks, stderr)}
+		return noSubtitlesError(lang, src, out.Tracks, stderr)
 	})
 	return out, err
 }
@@ -423,11 +424,11 @@ func unsupportedMessage(code, lang, ext string, src Source, t Tracks) string {
 	return msg
 }
 
-// noSubtitlesMessage tells the agent what does exist. When the video lists
+// noSubtitlesError tells the agent what does exist. When the video lists
 // no tracks at all and yt-dlp warned about it (YouTube asking for a bot
-// check withholds every caption), the warning is appended: "none" alone
-// would claim the video has no captions.
-func noSubtitlesMessage(lang string, src Source, t Tracks, stderr string) string {
+// check withholds every caption), the warning is appended and is the error's
+// cause: "none" alone would claim the video has no captions.
+func noSubtitlesError(lang string, src Source, t Tracks, stderr string) *Error {
 	kind := ""
 	switch src {
 	case SourceManual:
@@ -443,13 +444,15 @@ func noSubtitlesMessage(lang string, src Source, t Tracks, stderr string) string
 	if len(t.Automatic) > 0 {
 		auto = summarizeAutomatic(t)
 	}
-	msg := fmt.Sprintf("no %ssubtitles in language %q; available manual: %s; auto: %s (call list_subtitles for names)", kind, lang, manual, auto)
+	e := &Error{Kind: KindNoSubtitles}
+	e.Msg = fmt.Sprintf("no %ssubtitles in language %q; available manual: %s; auto: %s (call list_subtitles for names)", kind, lang, manual, auto)
 	if len(t.Manual) == 0 && len(t.Automatic) == 0 {
 		if reason := ytdlpReason(stderr, ""); reason != "" {
-			msg += "; yt-dlp warned: " + reason
+			e.Msg += "; yt-dlp warned: " + reason
+			e.Err = errors.New(reason)
 		}
 	}
-	return msg
+	return e
 }
 
 // summarizeAutomatic lists the original-language track first and caps the

@@ -135,6 +135,8 @@ const (
 )
 
 // Error is a failed yt-dlp invocation. Msg is written for the calling agent.
+// A KindNoSubtitles with an Err is a guess: yt-dlp saw no captions, and Err is
+// what it warned about.
 type Error struct {
 	Kind ErrorKind
 	Msg  string

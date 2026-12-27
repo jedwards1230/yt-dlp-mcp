@@ -53,6 +53,7 @@ type momentsOutput struct {
 const (
 	momentSearched    = "searched"
 	momentNoCaptions  = "no_captions"
+	momentOtherLang   = "other_language"
 	momentFailed      = "failed"
 	momentNotFinished = "not_finished"
 )
@@ -64,7 +65,7 @@ type momentVideo struct {
 	Channel         string      `json:"channel,omitempty"`
 	DurationSeconds *int64      `json:"duration_seconds,omitempty"`
 	Duration        string      `json:"duration,omitempty"`
-	Status          string      `json:"status" jsonschema:"searched, no_captions (nothing to search), failed (see reason), or not_finished (time ran out; call again to go on)"`
+	Status          string      `json:"status" jsonschema:"searched, no_captions (nothing to search), other_language (has captions, but none in lang; see reason), failed (see reason), or not_finished (time ran out; call again to go on)"`
 	Reason          string      `json:"reason,omitempty"`
 	Lang            string      `json:"lang,omitempty" jsonschema:"code of the track searched"`
 	Source          string      `json:"source,omitempty" jsonschema:"manual or auto, the kind of track searched"`
@@ -196,7 +197,13 @@ func (s *server) searchVideo(ctx context.Context, target urlguard.Target, lang s
 	}
 	if err != nil {
 		v.Reason = err.Error()
-		if e := (*ytdlp.Error)(nil); errors.Is(err, errEmptyTrack) || errors.As(err, &e) && e.Kind == ytdlp.KindNoSubtitles {
+		var e *ytdlp.Error
+		// With a cause, yt-dlp only failed to see any captions.
+		none := errors.As(err, &e) && e.Kind == ytdlp.KindNoSubtitles && e.Err == nil
+		switch {
+		case none && t != nil && t.otherTracks:
+			v.Status = momentOtherLang
+		case none || errors.Is(err, errEmptyTrack):
 			v.Status = momentNoCaptions
 		}
 		return v, true
@@ -357,7 +364,7 @@ func momentsSummary(phrase string, videos []momentVideo) string {
 		return fmt.Sprintf("%q (%s)", v.Title, firstNonEmpty(v.VideoID, v.URL))
 	}
 	var said, searched int
-	var silent, noCaptions, failed, unfinished []string
+	var silent, noCaptions, otherLang, failed, unfinished []string
 	for _, v := range videos {
 		switch v.Status {
 		case momentSearched:
@@ -369,6 +376,8 @@ func momentsSummary(phrase string, videos []momentVideo) string {
 			}
 		case momentNoCaptions:
 			noCaptions = append(noCaptions, name(v))
+		case momentOtherLang:
+			otherLang = append(otherLang, name(v)+": "+v.Reason)
 		case momentFailed:
 			failed = append(failed, name(v)+": "+v.Reason)
 		default:
@@ -382,6 +391,7 @@ func momentsSummary(phrase string, videos []momentVideo) string {
 	}{
 		{"Not said in: ", silent},
 		{"No captions to search: ", noCaptions},
+		{"No captions in this language: ", otherLang},
 		{"NOT SEARCHED, failed: ", failed},
 		{"NOT SEARCHED, time ran out (call again to go on): ", unfinished},
 	} {

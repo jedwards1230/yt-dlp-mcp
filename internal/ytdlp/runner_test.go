@@ -672,6 +672,9 @@ func TestUnavailableVideo(t *testing.T) {
 				if want := `no subtitles in language "en"; available manual: none; auto: none (call list_subtitles for names); yt-dlp warned: Sign in to confirm you are not a bot. This helps protect our community.`; e.Msg != want {
 					t.Fatalf("message = %q, want %q", e.Msg, want)
 				}
+				if e.Err == nil {
+					t.Error("the error has no cause, so a caller would take it for a video without captions")
+				}
 			} else if err != nil {
 				t.Fatalf("a real video with warnings failed: %v", err)
 			}

@@ -21,6 +21,7 @@ type sayingBackend struct {
 	stubBackend
 	takes map[string]time.Duration // how long a video's run takes
 	fails map[string]error
+	other map[string]bool   // has captions in another language only
 	says  map[string]string // default "limit screw here."
 
 	mu            sync.Mutex
@@ -47,6 +48,9 @@ func (b *sayingBackend) Transcript(ctx context.Context, target, _ string, _ ytdl
 	}
 	seconds := 331.0
 	f := ytdlp.SubtitleFile{Info: ytdlp.VideoInfo{ID: id, Title: "About " + id, Channel: "Kettle Lane", Duration: &seconds}}
+	if b.other[id] {
+		f.Tracks.Manual = []ytdlp.Track{{Code: "de"}}
+	}
 	if err := b.fails[id]; err != nil {
 		return f, err
 	}
@@ -183,20 +187,23 @@ func TestMomentsCanceled(t *testing.T) {
 // TestMomentsReportEveryVideo checks that a video that can't be searched is
 // named with its reason, next to what the others say.
 func TestMomentsReportEveryVideo(t *testing.T) {
-	ids := videoIDs(4)
+	ids := videoIDs(6)
 	b := &sayingBackend{
 		fails: map[string]error{
 			ids[1]: &ytdlp.Error{Kind: ytdlp.KindNoSubtitles, Msg: `no subtitles in language "en"`},
 			ids[2]: &ytdlp.Error{Kind: ytdlp.KindFailed, Msg: "yt-dlp failed: broken"},
+			ids[4]: &ytdlp.Error{Kind: ytdlp.KindNoSubtitles, Msg: "only de"},
+			ids[5]: &ytdlp.Error{Kind: ytdlp.KindNoSubtitles, Msg: "none seen", Err: errors.New("bot check")},
 		},
-		says: map[string]string{ids[3]: "nothing of the kind"},
+		other: map[string]bool{ids[4]: true},
+		says:  map[string]string{ids[3]: "nothing of the kind"},
 	}
 	in := momentsInput{Videos: append(ids, "https://youtu.be/"+ids[0]), Phrase: " limit\n screw", Related: []string{"cable  tension"}}
 	_, out, err := momentsServer(t, b).showMoments(t.Context(), nil, in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := statuses(out), []string{momentSearched, momentNoCaptions, momentFailed, momentSearched}; !slices.Equal(got, want) {
+	if got, want := statuses(out), []string{momentSearched, momentNoCaptions, momentFailed, momentSearched, momentOtherLang, momentFailed}; !slices.Equal(got, want) {
 		t.Errorf("statuses = %v, want %v (the repeated video once)", got, want)
 	}
 	first := out.Videos[0]
@@ -212,8 +219,9 @@ func TestMomentsReportEveryVideo(t *testing.T) {
 	if out.Complete || out.Phrase != "limit screw" || !slices.Equal(out.Related, []string{"cable tension"}) {
 		t.Errorf("out = %+v", out)
 	}
-	want := `Searched 2 of 4 videos for "limit screw"; it is said in 1. Not said in: "About sampleBk004" (sampleBk004). ` +
-		`No captions to search: "About sampleBk002" (sampleBk002). NOT SEARCHED, failed: "About sampleBk003" (sampleBk003): yt-dlp failed: broken.`
+	want := `Searched 2 of 6 videos for "limit screw"; it is said in 1. Not said in: "About sampleBk004" (sampleBk004). ` +
+		`No captions to search: "About sampleBk002" (sampleBk002). No captions in this language: "About sampleBk005" (sampleBk005): only de. ` +
+		`NOT SEARCHED, failed: "About sampleBk003" (sampleBk003): yt-dlp failed: broken; "About sampleBk006" (sampleBk006): none seen.`
 	if out.Summary != want {
 		t.Errorf("summary = %s\nwant      %s", out.Summary, want)
 	}
