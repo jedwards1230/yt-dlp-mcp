@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -31,6 +32,7 @@ const (
 	EnvAuthToken      = "YTDLP_MCP_AUTH_TOKEN" // #nosec G101 -- an environment variable name, not a credential
 	EnvLogLevel       = "YTDLP_MCP_LOG_LEVEL"
 	EnvCacheTTL       = "YTDLP_MCP_CACHE_TTL"
+	EnvViewsDir       = "YTDLP_MCP_VIEWS_DIR"
 )
 
 // Defaults.
@@ -69,6 +71,9 @@ type Config struct {
 	// CacheTTL is how long a fetched transcript is kept for pagination; 0
 	// disables the cache.
 	CacheTTL time.Duration
+	// ViewsDir overrides the embedded MCP Apps with the files in this folder,
+	// for working on views/. Empty means the embedded ones.
+	ViewsDir string
 	// ShowVersion asks main to print the version and exit.
 	ShowVersion bool
 }
@@ -96,6 +101,7 @@ func Load(args []string, lookupEnv func(string) (string, bool), stderr io.Writer
 	maxConc := fs.String("max-concurrency", envOr(EnvMaxConcurrency, strconv.Itoa(DefaultMaxConcurrency)), "concurrent yt-dlp processes ("+EnvMaxConcurrency+")")
 	logLevel := fs.String("log-level", envOr(EnvLogLevel, "info"), "debug, info, warn or error ("+EnvLogLevel+")")
 	cacheTTL := fs.String("cache-ttl", envOr(EnvCacheTTL, DefaultCacheTTL.String()), "transcript cache lifetime for pagination, Go duration; 0 disables ("+EnvCacheTTL+")")
+	viewsDir := fs.String("views-dir", envOr(EnvViewsDir, ""), "development only: folder to serve the MCP Apps from instead of the built-in ones ("+EnvViewsDir+")")
 	showVersion := fs.Bool("version", false, "print the version and exit")
 	if err := fs.Parse(args); err != nil {
 		return Config{}, err
@@ -109,6 +115,7 @@ func Load(args []string, lookupEnv func(string) (string, bool), stderr io.Writer
 		Addr:        strings.TrimSpace(*addr),
 		YTDLPPath:   strings.TrimSpace(*ytdlpPath),
 		AuthToken:   strings.TrimSpace(token),
+		ViewsDir:    strings.TrimSpace(*viewsDir),
 		ShowVersion: *showVersion,
 	}
 	var errs []error
@@ -156,6 +163,14 @@ func Load(args []string, lookupEnv func(string) (string, bool), stderr io.Writer
 		errs = append(errs, fmt.Errorf("%s: %w", EnvCacheTTL, err))
 	} else if cfg.CacheTTL < 0 || cfg.CacheTTL > maxCacheTTL {
 		errs = append(errs, fmt.Errorf("%s=%s is outside 0-%s", EnvCacheTTL, cfg.CacheTTL, maxCacheTTL))
+	}
+
+	if cfg.ViewsDir != "" {
+		if st, err := os.Stat(cfg.ViewsDir); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", EnvViewsDir, err))
+		} else if !st.IsDir() {
+			errs = append(errs, fmt.Errorf("%s=%s is not a folder", EnvViewsDir, cfg.ViewsDir))
+		}
 	}
 
 	if err := errors.Join(errs...); err != nil {

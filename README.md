@@ -18,6 +18,7 @@ inside, and as a Helm chart.
 | `get_info` | Trimmed metadata for one video: title, channel, duration, upload date, description (first 1500 characters unless asked for all), chapters, counts, and which subtitle tracks exist. |
 | `list_subtitles` | A video's subtitle languages, split into manual (uploaded) tracks and automatic captions, with the original-language automatic track flagged. |
 | `get_video_transcript` | Subtitles as clean, de-duplicated plain text, optionally timestamped, paginated by caption line with `next_offset` and `has_more`. A manual track in `lang` wins over automatic captions, including YouTube's named tracks such as `en-eEY6OEpapPo`. |
+| `show_video_search` | The same search as `search_videos`, 8 videos unless asked for more, shown to the user as a [list to pick from](#apps). |
 
 URL arguments take a video URL on the server's host allowlist or a bare 11-character
 YouTube video id. A typical flow is `search_videos`, then `get_info` or `list_subtitles`, then
@@ -25,6 +26,18 @@ YouTube video id. A typical flow is `search_videos`, then `get_info` or `list_su
 to try next: an unavailable or nonexistent video, for example, comes back as an error
 carrying yt-dlp's reason, not as empty metadata. Every input and output field is
 specified in [docs/CONTRACT.md](docs/CONTRACT.md) §5, every error in §6.
+
+### Apps
+
+In a client that supports [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview),
+`show_video_search` opens a page in the chat with the videos found: thumbnail, length,
+channel and views. Opening a row looks up its upload date, chapters and captions. Keep the
+good ones and send them back to the chat in one message. In any other client the tool
+returns the same results as text, like `search_videos`.
+
+The thumbnails are loaded by the user's own client from YouTube's image server,
+`i.ytimg.com`, which is the only outside address the page may reach. The server itself
+still downloads nothing.
 
 ## Quick start
 
@@ -113,6 +126,7 @@ every problem listed.
 | `YTDLP_MCP_AUTH_TOKEN` | unset (no auth) | Bearer token required on `/mcp`. Environment only, so it never appears in a process list. Set but blank stops the server at startup, so an empty Secret cannot turn auth off; unset it to run without auth. |
 | `YTDLP_MCP_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. Logs are JSON on stderr; `debug` adds every yt-dlp command line. |
 | `YTDLP_MCP_CACHE_TTL` | `10m` | How long a fetched transcript is kept, so paging through it runs yt-dlp once. The cache holds at most 32 transcripts and about 64 MiB of text. `0` disables it. |
+| `YTDLP_MCP_VIEWS_DIR` | unset | For developing the [apps](views/README.md): serve their pages from this folder instead of the built-in ones. |
 
 Size memory by concurrency: a YouTube call peaks near 360 MiB, most of it Deno solving
 YouTube's player challenge, so budget roughly 400 MiB per slot. The chart's default

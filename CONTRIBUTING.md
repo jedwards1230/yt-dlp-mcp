@@ -8,6 +8,7 @@ changes go through the workflow below.
 
 - Go at the version in `go.mod` (currently `go 1.26.0`; CI installs it from `go.mod`)
 - [golangci-lint](https://golangci-lint.run/) v2 (CI pins v2.14.0)
+- Node.js 24 with npm, only to change the app pages in `views/`
 - [Helm](https://helm.sh/) 3.8 or newer, for the chart, and
   [yq](https://github.com/mikefarah/yq) v4 for one of its CI checks
 - Docker with BuildKit, i.e. the `buildx` plugin, to build the image. The legacy builder
@@ -32,6 +33,10 @@ go vet ./... && go vet -tags live ./...
 golangci-lint run   # also fails on any file gofmt would change
 go mod tidy && git diff --exit-code go.mod go.sum
 GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./cmd/yt-dlp-mcp
+
+# Views
+cd views && npm ci && npm run build && npm test && cd ..
+git status --porcelain -- internal/mcpserver/views   # must print nothing: commit the rebuilt pages
 
 # Helm chart
 helm lint --strict deploy/helm/yt-dlp-mcp
@@ -75,11 +80,16 @@ Go code is formatted with gofmt, simplify on (`gofmt -s`). The `formatters` sect
 `.golangci.yml` enables it, so `golangci-lint run`, and with it the Lint job, fails on a
 file gofmt would change; `golangci-lint fmt` rewrites such files in place.
 
+The app pages are built from `views/` into `internal/mcpserver/views/`, and the built files
+are committed so that `go build` needs no Node. Commit both together. A dependency bump in
+`views/package-lock.json` can change the built pages too, so a Dependabot PR there fails the
+`Views` job until someone rebuilds them on its branch. See [views/README.md](views/README.md).
+
 ### Live smoke test
 
 Not part of CI: it needs Docker and network access to YouTube. It starts the built
 image hardened (read-only root, tmpfs `/tmp`, no capabilities, a random bearer token),
-completes a real MCP handshake over streamable HTTP, calls all four tools against
+completes a real MCP handshake over streamable HTTP, calls the four data tools against
 public videos (one of them with only a named manual English track) and a video id that
 does not exist, and checks from the debug log that every yt-dlp run was read-only. Run
 it before merging a change to yt-dlp flags, the image, `requirements.txt`, or
@@ -113,6 +123,8 @@ and any affected docs in the same PR. In particular:
 - a new or changed `YTDLP_MCP_*` variable, flag, tool, tool parameter, output field or
   error message → [docs/CONTRACT.md](docs/CONTRACT.md), the README's configuration
   table, and the Helm chart (`values.yaml` and the templates) as it applies;
+- a new or changed app, or a host its page may load from → [docs/CONTRACT.md](docs/CONTRACT.md)
+  §5.6 and the README's Apps section;
 - a change to how a package works → its package doc comment, the "spoke" doc for that
   package, in the same PR;
 - an intended change to transcript output → regenerate the golden files as described in
@@ -154,7 +166,7 @@ which decides from the merged PR whether to release:
    release, even when the diff is dev-only. `semver:none` skips the release.
 2. With no label, a PR whose changed files all match
    [`.github/.releaseignore`](.github/.releaseignore) (CI and agent config,
-   `CONTRIBUTING.md`, `docs/`, tests and fixtures, linter config) releases nothing.
+   `CONTRIBUTING.md`, `docs/`, the source in `views/`, tests and fixtures, linter config) releases nothing.
    Anything else releases as a patch: Go source, `go.mod`, `Dockerfile`,
    `requirements.txt`, the chart, and also `README.md` and `LICENSE`. Label a PR
    `semver:none` when it touches those but should not ship on its own. When the merged

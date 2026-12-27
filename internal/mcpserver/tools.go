@@ -17,7 +17,7 @@ import (
 	"github.com/jedwards1230/yt-dlp-mcp/internal/ytdlp"
 )
 
-// ── search_videos ───────────────────────────────────────────────────────────
+// ── search_videos, show_video_search ────────────────────────────────────────
 
 type searchInput struct {
 	Query string `json:"query" jsonschema:"what to search YouTube for"`
@@ -43,22 +43,32 @@ type searchOutput struct {
 	Results []searchResult `json:"results"`
 }
 
-func (s *server) search(ctx context.Context, _ *mcp.CallToolRequest, in searchInput) (_ *mcp.CallToolResult, out searchOutput, err error) {
+func (s *server) search(ctx context.Context, _ *mcp.CallToolRequest, in searchInput) (*mcp.CallToolResult, searchOutput, error) {
+	out, err := s.runSearch(ctx, "search_videos", in, defaultSearchLimit)
+	return nil, out, err
+}
+
+func (s *server) showSearch(ctx context.Context, _ *mcp.CallToolRequest, in searchInput) (*mcp.CallToolResult, searchOutput, error) {
+	out, err := s.runSearch(ctx, "show_video_search", in, defaultShowLimit)
+	return nil, out, err
+}
+
+func (s *server) runSearch(ctx context.Context, tool string, in searchInput, defaultLimit int) (out searchOutput, err error) {
 	start := time.Now()
-	defer func() { s.logCall("search_videos", start, err, "limit", out.Limit) }()
+	defer func() { s.logCall(tool, start, err, "limit", out.Limit) }()
 
 	query := strings.TrimSpace(in.Query)
 	if err := validateQuery(query); err != nil {
-		return nil, out, err
+		return out, err
 	}
 	if !s.allow.Allows(urlguard.CanonicalYouTubeHost) {
-		return nil, out, fmt.Errorf("search_videos uses YouTube, but %s is not on this server's allowed host list", urlguard.CanonicalYouTubeHost)
+		return out, fmt.Errorf("%s uses YouTube, but %s is not on this server's allowed host list", tool, urlguard.CanonicalYouTubeHost)
 	}
-	limit := clamp(in.Limit, defaultSearchLimit, 1, maxSearchLimit)
+	limit := clamp(in.Limit, defaultLimit, 1, maxSearchLimit)
 
 	entries, err := s.backend.Search(ctx, query, limit)
 	if err != nil {
-		return nil, out, err
+		return out, err
 	}
 	out = searchOutput{Query: query, Limit: limit, Results: make([]searchResult, 0, len(entries))}
 	for _, e := range entries {
@@ -73,7 +83,7 @@ func (s *server) search(ctx context.Context, _ *mcp.CallToolRequest, in searchIn
 		out.Results = append(out.Results, r)
 	}
 	out.Count = len(out.Results)
-	return nil, out, nil
+	return out, nil
 }
 
 func validateQuery(q string) error {

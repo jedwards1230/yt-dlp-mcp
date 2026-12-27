@@ -85,6 +85,7 @@ func run() error {
 		Backend:   runner,
 		Allowlist: cfg.AllowedHosts,
 		CacheTTL:  cfg.CacheTTL,
+		ViewsDir:  cfg.ViewsDir,
 		Logger:    log,
 	})
 	handler := mcpserver.NewHandler(srv, cfg.AuthToken, log)

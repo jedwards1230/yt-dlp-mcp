@@ -29,6 +29,21 @@ updates:
       gomod:
         patterns: ["*"]
 
+  # The app pages. A bump can change the built pages in internal/mcpserver/views,
+  # which then have to be rebuilt on the PR's branch (the Views job says so).
+  - package-ecosystem: npm
+    directory: "/views"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: ["dependency", "chore"]
+    commit-message:
+      prefix: "deps(npm)"
+    groups:
+      npm:
+        patterns: ["*"]
+
   # requirements.txt pins yt-dlp and yt-dlp-ejs for the image. Checked daily:
   # when a site changes, a yt-dlp release is what fixes the tools, and the
   # pinned yt-dlp requires one exact yt-dlp-ejs, so the group bumps them

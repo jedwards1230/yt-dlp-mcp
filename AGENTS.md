@@ -4,8 +4,8 @@
 
 Guidance for coding agents working in this repository.
 
-**yt-dlp-mcp** is a read-only MCP server: four tools (`search_videos`, `get_info`,
-`list_subtitles`, `get_video_transcript`) over streamable HTTP, each answered by running the
+**yt-dlp-mcp** is a read-only MCP server: five tools (`search_videos`, `get_info`,
+`list_subtitles`, `get_video_transcript`, `show_video_search`) over streamable HTTP, each answered by running the
 `yt-dlp` executable with a locked-down argv and trimming what it prints or writes. yt-dlp
 fetches almost any URL and runs a JavaScript runtime, so the design treats it as
 untrusted machinery: a host allowlist in front, a fixed flag set, hard limits behind.
@@ -14,6 +14,7 @@ untrusted machinery: a host allowlist in front, a fixed flag set, hard limits be
   enforcing test. Read it before changing behavior.
 - [docs/TESTING.md](docs/TESTING.md): test layers, the fake yt-dlp, golden files, and
   the map from each invariant below to the tests that enforce it.
+- [views/README.md](views/README.md): the MCP Apps, and how to add one.
 - Package depth: the doc comment at the top of each package.
 
 ## Layout
@@ -21,6 +22,9 @@ untrusted machinery: a host allowlist in front, a fixed flag set, hard limits be
 - `internal/urlguard/`: the SSRF boundary; `Allowlist.Resolve` gates every URL.
 - `internal/ytdlp/`: the only code that starts processes; `Runner.run` owns argv, env,
   scratch dir, deadline, caps and the semaphore. `testdata/fake-yt-dlp` is the fake.
+- `internal/mcpserver/apps.go`: which tool opens which app, and what each page may load.
+- `views/`: source of the app pages (TypeScript). Their built form is committed in
+  `internal/mcpserver/views/*.html` and embedded; never edit those by hand.
 - `test/live/`: live smoke test against the built image, `live` build tag only.
 
 ## Commands
@@ -33,6 +37,8 @@ YTDLP_MCP_YTDLP_PATH=$PWD/internal/ytdlp/testdata/fake-yt-dlp \
 go run ./cmd/yt-dlp-mcp -addr 127.0.0.1:8080
 # One package, one test
 go test -race ./internal/ytdlp -run TestArgvSafety
+# The apps: build into internal/mcpserver/views/, then test
+npm --prefix views ci && npm --prefix views run build && npm --prefix views test
 ```
 
 ## Invariants (violations are bugs)
@@ -97,10 +103,14 @@ Which tests enforce each one, and what a break would look like:
 - **Testdata is byte-exact.** Fixtures keep real quirks (CRLF in `manual.srt`, trailing
   spaces in `auto.vtt`), so pre-commit skips `testdata/`; never let an editor normalize
   them. A golden diff is a behavior change, never a way to turn a test green.
+- **A client opens a linked app on every call.** So `search_videos` stays unlinked and the
+  app has its own tool, `show_video_search`. `TestAppToolLinks` lists the allowed links.
+- **YouTube answers a missing thumbnail with a picture**, 120x90 and grey, which a browser
+  draws like any other. `views/src/shared/thumbnail.ts` tells it by its width.
 - **The live test hides from `go test ./...`** (`//go:build live`), but Lint compiles
   it via `go vet -tags live` and golangci-lint, so a break there fails Lint, not Test.
 - **`www.youtube.com` must stay on any custom allowlist.** Every YouTube input (short
-  links and bare ids too) is canonicalized to it and `search_videos` requires it.
+  links and bare ids too) is canonicalized to it and both search tools require it.
 
 ## Where knowledge goes
 

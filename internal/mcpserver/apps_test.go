@@ -1,0 +1,119 @@
+package mcpserver
+
+import (
+	"encoding/json"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/jedwards1230/yt-dlp-mcp/internal/mcpserver/views"
+)
+
+// uiMeta decodes the "ui" entry of a _meta map as a host would read it.
+func uiMeta(t *testing.T, meta mcp.Meta) map[string]any {
+	t.Helper()
+	ui, _ := meta["ui"].(map[string]any)
+	return ui
+}
+
+// TestAppToolLinks checks that only the tool made for showing results opens an
+// app. A host opens a linked app on every call, and the model calls
+// search_videos and get_info many times while it works.
+func TestAppToolLinks(t *testing.T) {
+	f := newFixture(t, "")
+	want := map[string]string{"show_video_search": "ui://yt-dlp-mcp/shortlist"}
+	for tool, err := range f.session.Tools(t.Context(), nil) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, _ := uiMeta(t, tool.Meta)["resourceUri"].(string)
+		if got != want[tool.Name] {
+			t.Errorf("%s opens %q, want %q", tool.Name, got, want[tool.Name])
+		}
+	}
+}
+
+// TestAppResources reads each app through the real endpoint and pins the sites
+// it may load from: a wider list would let a page talk to more of the web.
+func TestAppResources(t *testing.T) {
+	f := newFixture(t, "")
+	wantUI := map[string]map[string]any{
+		"ui://yt-dlp-mcp/shortlist": {
+			"prefersBorder": true,
+			"csp":           map[string]any{"resourceDomains": []any{"https://i.ytimg.com"}},
+		},
+	}
+	listed := 0
+	for res, err := range f.session.Resources(t.Context(), nil) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed++
+		read, err := f.session.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: res.URI})
+		if err != nil {
+			t.Fatalf("reading %s: %v", res.URI, err)
+		}
+		if len(read.Contents) != 1 {
+			t.Fatalf("%s has %d contents, want 1", res.URI, len(read.Contents))
+		}
+		content := read.Contents[0]
+		if res.MIMEType != "text/html;profile=mcp-app" || content.MIMEType != res.MIMEType {
+			t.Errorf("%s MIME types = %q listed, %q read", res.URI, res.MIMEType, content.MIMEType)
+		}
+		for where, meta := range map[string]mcp.Meta{"listing": res.Meta, "content": content.Meta} {
+			if got := uiMeta(t, meta); !reflect.DeepEqual(got, wantUI[res.URI]) {
+				t.Errorf("%s ui metadata in the %s = %v, want %v", res.URI, where, got, wantUI[res.URI])
+			}
+		}
+		if html, err := (views.Source{}).HTML(res.Name); err != nil || content.Text != html {
+			t.Errorf("%s does not serve the embedded %s page (%v)", res.URI, res.Name, err)
+		}
+	}
+	if listed != len(wantUI) {
+		t.Errorf("listed %d apps, want %d", listed, len(wantUI))
+	}
+}
+
+// TestShortlistImageHost ties the two halves together: the page builds its
+// thumbnail addresses itself, and a host blocks any the server did not declare.
+func TestShortlistImageHost(t *testing.T) {
+	html, err := views.Source{}.HTML(shortlistApp.name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range shortlistApp.imageHosts {
+		if !strings.Contains(html, host) {
+			t.Errorf("the page never uses the declared image host %s", host)
+		}
+	}
+}
+
+// TestShowSearchTool checks that show_video_search answers exactly like
+// search_videos, text included, so a client without app support loses nothing.
+func TestShowSearchTool(t *testing.T) {
+	f := newFixture(t, "")
+	args := map[string]any{"query": "bookshelf", "limit": 3}
+	var results []string
+	for _, tool := range []string{"search_videos", "show_video_search"} {
+		res, err := f.session.CallTool(t.Context(), &mcp.CallToolParams{Name: tool, Arguments: args})
+		if err != nil || res.IsError {
+			t.Fatalf("%s failed: %v %+v", tool, err, res)
+		}
+		raw, err := json.Marshal([]any{res.Content, res.StructuredContent})
+		if err != nil {
+			t.Fatal(err)
+		}
+		results = append(results, string(raw))
+	}
+	if results[0] != results[1] {
+		t.Errorf("results differ:\n%s\n%s", results[0], results[1])
+	}
+	if out := call[searchOutput](t, f, "show_video_search", map[string]any{"query": "bookshelf"}); out.Limit != 8 {
+		t.Errorf("default limit = %d, want 8", out.Limit)
+	}
+	if msg := callErr(t, f, "show_video_search", map[string]any{"query": " "}); !strings.Contains(msg, "query is required") {
+		t.Errorf("empty query error = %q", msg)
+	}
+}

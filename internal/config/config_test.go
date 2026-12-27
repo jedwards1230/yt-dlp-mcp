@@ -25,7 +25,7 @@ func TestDefaults(t *testing.T) {
 	}
 	if cfg.Addr != ":8080" || cfg.YTDLPPath != "yt-dlp" || cfg.Timeout != 60*time.Second ||
 		cfg.MaxOutputBytes != 16<<20 || cfg.MaxConcurrency != 4 || cfg.AuthToken != "" ||
-		cfg.LogLevel != slog.LevelInfo || cfg.CacheTTL != 10*time.Minute {
+		cfg.LogLevel != slog.LevelInfo || cfg.CacheTTL != 10*time.Minute || cfg.ViewsDir != "" {
 		t.Fatalf("defaults = %+v", cfg)
 	}
 	if got := strings.Join(cfg.AllowedHosts.Hosts(), ","); got != "m.youtube.com,music.youtube.com,www.youtube-nocookie.com,www.youtube.com,youtu.be,youtube-nocookie.com,youtube.com" {
@@ -44,6 +44,7 @@ func TestEnvAndFlagPrecedence(t *testing.T) {
 		EnvAuthToken:      "  s3cret  ",
 		EnvLogLevel:       "DEBUG",
 		EnvCacheTTL:       "0",
+		EnvViewsDir:       ".",
 	})
 	cfg, err := Load([]string{"-timeout", "2m", "-max-concurrency", "2"}, e, io.Discard)
 	if err != nil {
@@ -51,7 +52,7 @@ func TestEnvAndFlagPrecedence(t *testing.T) {
 	}
 	if cfg.Addr != "127.0.0.1:9000" || cfg.YTDLPPath != "/opt/yt-dlp" || cfg.Timeout != 2*time.Minute ||
 		cfg.MaxOutputBytes != 1<<20 || cfg.MaxConcurrency != 2 || cfg.AuthToken != "s3cret" ||
-		cfg.LogLevel != slog.LevelDebug || cfg.CacheTTL != 0 {
+		cfg.LogLevel != slog.LevelDebug || cfg.CacheTTL != 0 || cfg.ViewsDir != "." {
 		t.Fatalf("cfg = %+v", cfg)
 	}
 	if !cfg.AllowedHosts.Allows("videos.example.org") || cfg.AllowedHosts.Allows("youtu.be") {
@@ -78,6 +79,8 @@ func TestInvalid(t *testing.T) {
 		{"cache too long", map[string]string{EnvCacheTTL: "25h"}, nil, "outside"},
 		{"ip in allowlist", map[string]string{EnvAllowedHosts: "10.0.0.1"}, nil, EnvAllowedHosts},
 		{"empty allowlist", map[string]string{EnvAllowedHosts: ","}, nil, "empty"},
+		{"views folder missing", map[string]string{EnvViewsDir: "/nonexistent/views"}, nil, EnvViewsDir},
+		{"views folder is a file", map[string]string{EnvViewsDir: "config.go"}, nil, "not a folder"},
 		{"stray argument", nil, []string{"serve"}, "unexpected arguments"},
 		{"unknown flag", nil, []string{"-auth-token", "x"}, "flag provided but not defined"},
 	}

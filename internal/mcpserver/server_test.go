@@ -164,7 +164,7 @@ func TestToolList(t *testing.T) {
 		byName[tool.Name] = tool
 	}
 	slices.Sort(names)
-	if !slices.Equal(names, []string{"get_info", "get_video_transcript", "list_subtitles", "search_videos"}) {
+	if !slices.Equal(names, []string{"get_info", "get_video_transcript", "list_subtitles", "search_videos", "show_video_search"}) {
 		t.Fatalf("tools = %v", names)
 	}
 	for name, tool := range byName {
@@ -210,8 +210,10 @@ func TestSearchTool(t *testing.T) {
 
 func TestSearchNeedsYouTubeAllowed(t *testing.T) {
 	f := newFixture(t, "", "videos.example.org")
-	if msg := callErr(t, f, "search_videos", map[string]any{"query": "x"}); !strings.Contains(msg, "search_videos uses YouTube, but www.youtube.com is not on this server's allowed host list") {
-		t.Fatalf("error = %q", msg)
+	for _, tool := range []string{"search_videos", "show_video_search"} {
+		if msg := callErr(t, f, tool, map[string]any{"query": "x"}); !strings.Contains(msg, tool+" uses YouTube, but www.youtube.com is not on this server's allowed host list") {
+			t.Errorf("%s error = %q", tool, msg)
+		}
 	}
 	if n := f.backend.calls.Load(); n != 0 {
 		t.Fatalf("backend called %d times", n)
@@ -576,8 +578,8 @@ func collectDescriptions(path string, v any, out map[string]string) {
 }
 
 // TestNoHTMLLikeText checks that nothing a client renders as prose — server
-// instructions, every registered tool's title and description, every input
-// and output schema description, and URL rejection messages — contains text
+// instructions, every registered tool's and app's title and description, every
+// input and output schema description, and URL rejection messages — contains text
 // shaped like an HTML tag.
 func TestNoHTMLLikeText(t *testing.T) {
 	f := newFixture(t, "")
@@ -604,8 +606,14 @@ func TestNoHTMLLikeText(t *testing.T) {
 			collectDescriptions(tool.Name+"."+kind, decoded, texts)
 		}
 	}
-	if tools != 4 {
-		t.Fatalf("listed %d tools, want 4", tools)
+	if tools != 5 {
+		t.Fatalf("listed %d tools, want 5", tools)
+	}
+	for res, err := range f.session.Resources(t.Context(), nil) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		texts[res.URI+".title"], texts[res.URI+".description"] = res.Title, res.Description
 	}
 	for _, url := range []string{"", "https://www.youtube.com/playlist?list=PL12"} {
 		texts["get_info error for "+strconv.Quote(url)] = callErr(t, f, "get_info", map[string]any{"url": url})
