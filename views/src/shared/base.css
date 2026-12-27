@@ -96,6 +96,13 @@ button:disabled {
   outline-offset: 2px;
 }
 
+.t {
+  display: block;
+  font-weight: 600;
+  line-height: 1.35;
+  text-wrap: pretty;
+}
+
 .muted {
   color: var(--muted);
 }
@@ -111,6 +118,18 @@ button:disabled {
 .time {
   color: var(--accent);
   font-variant-numeric: tabular-nums;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.failed {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
 }
 
 /* What became of a message or a link. Takes no room while it is empty. */
