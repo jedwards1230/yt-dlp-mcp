@@ -263,6 +263,15 @@ test("the keyboard keeps its place when the part changes and when a message is s
   assert.equal(document.activeElement?.textContent, "Sent to the chat.");
 });
 
+test("the keyboard stays on the last part when more text arrives", async () => {
+  const { root } = open(part(0, 3), {}, { end: true });
+  find(root, "p2")!.click();
+  find(root, "p2")!.focus();
+  await settle();
+  assert.ok(find(root, "p8"), "the rest was not read");
+  assert.equal((document.activeElement as HTMLElement).dataset.k, "p2");
+});
+
 test("a match found is the part asked about", async () => {
   const { root } = open(part(0, 9));
   type(root, "baseline");

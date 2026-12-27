@@ -140,7 +140,9 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host): bool
 
   /** Adds what has been read since the last time. The last paragraph may have been cut off by the end of a page, so it is drawn again. */
   const grow = (): void => {
-    for (const node of rows.pop()?.nodes ?? []) node.remove();
+    const cut = rows.pop();
+    const focused = cut?.time === document.activeElement;
+    for (const node of cut?.nodes ?? []) node.remove();
     for (const paragraph of paragraphs(captions.lines, reading.chapters).slice(rows.length)) {
       const row = rowOf(paragraph, rows.length);
       if (match) mark(row);
@@ -149,6 +151,7 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host): bool
     }
     drawn = captions.lines.length;
     select(Math.min(selected, rows.length - 1));
+    if (focused) rows[selected]!.time.focus({ preventScroll: true });
     showTail();
   };
 
