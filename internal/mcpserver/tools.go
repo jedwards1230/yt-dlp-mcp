@@ -524,7 +524,8 @@ func (s *server) fetchTranscript(ctx context.Context, target urlguard.Target, la
 		channel: firstNonEmpty(f.Info.Channel, f.Info.Uploader), duration: f.Info.Duration,
 	}
 	if err != nil {
-		if t.title == "" {
+		// For a video it can't load, yt-dlp makes up a title.
+		if e := (*ytdlp.Error)(nil); t.title == "" || errors.As(err, &e) && e.Kind == ytdlp.KindUnavailable {
 			return nil, err
 		}
 		t.otherTracks = len(f.Tracks.Manual)+len(f.Tracks.Automatic) > 0

@@ -6,8 +6,8 @@ import { problem, type Problem } from "../shared/problem.ts";
 import { count, isObject, text } from "../shared/result.ts";
 import { watchUrl } from "../shared/video.ts";
 
-/** How many videos show at once, so the page stays short next to the chat. */
-export const PAGE_SIZE = 2;
+/** How many videos with quotes show at once: fewer next to a long list of those not searched, so the page stays short. */
+export const pageSize = ({ missed }: Groups): number => (missed.length > 2 ? 1 : 2);
 /** The server's limits on a phrase, in characters. */
 export const PHRASE_MIN = 2;
 export const PHRASE_MAX = 100;
@@ -160,7 +160,7 @@ export function origin({ automatic, translated }: Video): string | undefined {
 }
 
 export function nextLabel({ moments, more }: Video, at: number): string {
-  return `Next mention (${at + 1} of ${more ? "the first " : ""}${moments.length})`;
+  return `Next mention (${at + 1} of ${moments.length}${more ? "+" : ""})`;
 }
 
 /** The chat message that asks what the videos say. */

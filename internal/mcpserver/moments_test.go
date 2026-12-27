@@ -227,6 +227,16 @@ func TestMomentsReportEveryVideo(t *testing.T) {
 	}
 }
 
+// TestMomentsUnavailableVideo checks that the name yt-dlp makes up for a video
+// it can't load is not passed off as a title.
+func TestMomentsUnavailableVideo(t *testing.T) {
+	f := newFixture(t, "")
+	out := call[momentsOutput](t, f, "show_video_moments", map[string]any{"videos": []string{"vidGone0000"}, "phrase": "tape"})
+	if v := out.Videos[0]; v.Status != momentFailed || v.Title != "" || !strings.Contains(v.Reason, "is unavailable") {
+		t.Errorf("video = %+v", v)
+	}
+}
+
 func TestMomentsRejectsBadInput(t *testing.T) {
 	f := newFixture(t, "")
 	ok := []string{"vidManual01"}
@@ -283,7 +293,7 @@ func TestFindMoments(t *testing.T) {
 		{"either apostrophe", "don't", segs("I don’t know."), 1, []momentOut{{"00:00", 0, "I don’t know."}}},
 		{"never as a pattern", "c++ (a.b)", segs("use c++ (a.b) or cccc axb"), 1, []momentOut{{"00:00", 0, "use c++ (a.b) or cccc axb"}}},
 		{"no spaces between words", "自転車", segs("この自転車は速い"), 1, []momentOut{{"00:00", 0, "この自転車は速い"}}},
-		{"no full stops", "needle", segs(long + "needle " + long), 1, []momentOut{{"00:00", 0, "…so on " + strings.TrimSpace(strings.Repeat("and so on ", 10)) + " needle " + strings.TrimSpace(strings.Repeat("and so on ", 16)) + " and so…"}}},
+		{"no full stops", "needle", segs(long + "needle " + long), 1, []momentOut{{"00:00", 0, "…so on " + strings.TrimSpace(strings.Repeat("and so on ", 7)) + " needle " + strings.TrimSpace(strings.Repeat("and so on ", 12)) + " and so…"}}},
 		{"not said", "needle", segs("hay"), 0, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

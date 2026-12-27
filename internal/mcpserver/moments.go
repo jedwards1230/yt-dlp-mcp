@@ -306,8 +306,8 @@ func insideWord(text string, i int) bool {
 
 // How much of the text around a match to quote, in bytes.
 const (
-	quoteBefore = 110
-	quoteAfter  = 170
+	quoteBefore = 80
+	quoteAfter  = 130
 	quoteShort  = 90 // a sentence shorter than this takes the next one along
 )
 

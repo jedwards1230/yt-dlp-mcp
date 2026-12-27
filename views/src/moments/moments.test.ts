@@ -82,7 +82,7 @@ test("the next mention changes the quote and the time to open, and ends where it
 
 test("a list of mentions that was cut says so, and a single one has nothing next", () => {
   const { root } = open(search([video(1, 8, { more_moments: true, mentions: 20 }), video(2, 1)]));
-  assert.equal(find(root, `n${url(1)}`)?.textContent, "Next mention (1 of the first 8)");
+  assert.equal(find(root, `n${url(1)}`)?.textContent, "Next mention (1 of 8+)");
   assert.equal(find(root, `n${url(2)}`), null);
 });
 
@@ -113,6 +113,36 @@ test("videos that were not searched are shown, and only those are tried again", 
   assert.deepEqual(titles(root), ["Two screws", "Index your gears"]);
   // The name is kept, though the second answer has none.
   assert.match(root.querySelector(".missed")?.textContent ?? "", /Is your hanger bent\?Not searched yet/);
+});
+
+test("next to a long list of videos not searched, the quotes come one video at a time", () => {
+  const { root } = open(search([video(1, 1), video(2, 2), ...[3, 4, 5].map((n) => lost(n, "not_finished"))]));
+  assert.deepEqual(titles(root), ["Two screws"]);
+  press(root, "next");
+  assert.deepEqual(titles(root), ["Index your gears"]);
+});
+
+test("a page that no longer exists after trying again is left", async () => {
+  const { root } = open(search([video(1, 1), video(2, 2), ...[3, 4, 5].map((n) => lost(n, "not_finished"))]), {
+    callTool: async () => search([3, 4, 5].map((n) => video(n, 0))),
+  });
+  press(root, "next");
+  press(root, "again");
+  await settle();
+  assert.deepEqual(titles(root), ["Two screws", "Index your gears"]);
+});
+
+test("trying again while another phrase is searched for goes back to the phrase shown", async () => {
+  const { root, host } = open(search([video(1, 1), lost(2, "not_finished")]), {
+    callTool: (_, args) => (args.phrase === "hanger" ? new Promise(() => {}) : Promise.resolve(search([video(2, 3)]))),
+  });
+  press(root, "c2");
+  press(root, "again");
+  await settle();
+  assert.equal(host.calls[1]?.args.phrase, "limit screw");
+  assert.equal(root.querySelector("input")?.value, "limit screw");
+  assert.equal(find(root, "c0")?.getAttribute("aria-pressed"), "true");
+  assert.deepEqual(titles(root), ["Two screws", "Index your gears"]);
 });
 
 test("trying again without luck keeps what was found", async () => {

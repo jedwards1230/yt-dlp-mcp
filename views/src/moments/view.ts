@@ -9,7 +9,7 @@ import { problem, type Problem } from "../shared/problem.ts";
 import { statusLine } from "../shared/status.ts";
 import { thumbnail } from "../shared/thumbnail.ts";
 import { isYouTube, watchUrl } from "../shared/video.ts";
-import { askSummary, group, merge, nextLabel, notes, origin, outcome, PAGE_SIZE, parseSearch, PHRASE_MAX, PHRASE_MIN, searchable, whyMissed, type Video } from "./model.ts";
+import { askSummary, group, merge, nextLabel, notes, origin, outcome, pageSize, parseSearch, PHRASE_MAX, PHRASE_MIN, searchable, whyMissed, type Video } from "./model.ts";
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
@@ -65,6 +65,12 @@ export function drawMoments(root: HTMLElement, result: unknown, host: Host): boo
     draw();
   };
 
+  /** Searches the rest for what the page shows, even when another phrase was on its way. */
+  const retry = (missed: readonly Video[]): void => {
+    input.value = wanted = phrase;
+    void search(missed);
+  };
+
   const submit = (): void => {
     const words = clip(input.value, PHRASE_MAX);
     if ([...words].length < PHRASE_MIN) line.textContent = "Type at least two letters.";
@@ -99,13 +105,13 @@ export function drawMoments(root: HTMLElement, result: unknown, host: Host): boo
       "li",
       {},
       pictureOf(video),
+      el("p", { class: "t cut" }, video.title ?? "Untitled video"),
       el(
         "div",
-        {},
-        el("p", { class: "t" }, el("span", { class: "cut" }, video.title ?? "Untitled video")),
+        { class: "said" },
         // Every quote takes its room, so the buttons below stay where they are from one to the next.
         el("div", { class: "quotes" }, ...video.moments.map((moment, i) => el("p", { class: i === at ? "" : "off" }, ...marked(moment.text, match)))),
-        source && el("p", { class: "sm muted" }, source),
+        source && el("p", { class: "sm muted source" }, source),
         el(
           "div",
           { class: "row" },
@@ -129,14 +135,17 @@ export function drawMoments(root: HTMLElement, result: unknown, host: Host): boo
         { "aria-label": "Videos not searched" },
         ...missed.map((video) => el("li", {}, pictureOf(video), el("div", {}, video.title && el("p", { class: "t cut" }, video.title), el("p", { class: "sm bad" }, whyMissed(video).sentence)))),
       ),
-      host.canCallTools && again.length > 0 && el("button", { "data-k": "again", "data-k-next": "phrase", onclick: () => void search(again) }, "Try again"),
+      host.canCallTools && again.length > 0 && el("button", { "data-k": "again", "data-k-next": "phrase", onclick: () => retry(again) }, "Try again"),
     );
   };
 
   const results = (): Child[] => {
     const groups = group(videos);
     const { said, missed } = groups;
-    const { back, next } = pager(page, said.length, PAGE_SIZE);
+    const size = pageSize(groups);
+    // A search again can leave fewer pages.
+    page = Math.min(page, Math.max(0, Math.ceil(said.length / size) - 1));
+    const { back, next } = pager(page, said.length, size);
     const turnTo = (to: number): void => {
       page = to;
       draw();
@@ -145,7 +154,7 @@ export function drawMoments(root: HTMLElement, result: unknown, host: Host): boo
     const key = [phrase, ...said.map(({ url }) => url)].join("\n");
     const asks = host.canSendMessages && said.length > 0;
     return [
-      said.length > 0 && el("ul", { class: "list", "aria-label": `Where “${phrase}” is said` }, ...said.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(row)),
+      said.length > 0 && el("ul", { class: "list", "aria-label": `Where “${phrase}” is said` }, ...said.slice(page * size, (page + 1) * size).map(row)),
       missedPart(missed),
       (words.length > 0 || back || next || asks) &&
         el(
