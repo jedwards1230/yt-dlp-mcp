@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"reflect"
 	"slices"
 	"strings"
@@ -227,6 +228,9 @@ func TestChaptersAreBounded(t *testing.T) {
 	want := chapterOut{Start: "2777:46:40", StartSeconds: maxChapterSecond, Title: strings.Repeat("é", maxChapterTitle-1) + "…"}
 	if out[0] != want {
 		t.Errorf("chapter = %+v, want %+v", out[0], want)
+	}
+	if got := chapterSecond(math.NaN()); got != 0 {
+		t.Errorf("chapterSecond(NaN) = %d, want 0", got)
 	}
 	if out, truncated := chaptersOut(chapters[:maxChapters]); len(out) != maxChapters || truncated {
 		t.Errorf("exactly the limit: %d chapters, truncated = %v", len(out), truncated)
