@@ -24,8 +24,8 @@ interface Row {
 }
 
 /** Returns false when `result` is not a transcript. */
-export function drawReader(root: HTMLElement, result: unknown, host: Host, args: Record<string, unknown> = {}): boolean {
-  const reading = parseReading(result, args);
+export function drawReader(root: HTMLElement, result: unknown, host: Host): boolean {
+  const reading = parseReading(result);
   if (!reading || reading.first.lines.length === 0) return false;
 
   const address = watchUrl(reading);
@@ -42,9 +42,13 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host, args:
   let hits: HTMLElement[] = [];
   let hit = 0;
   let failure: Problem | undefined;
+  /** How many caption lines the rows hold. */
+  let drawn = 0;
+  let ahead: Promise<void> | undefined;
+  let all: Promise<void> | undefined;
 
   const tail = el("div", { class: "tail sm muted", role: "status" });
-  const text = el("div", { class: "text", tabindex: 0, role: "region", "aria-label": `Transcript of ${reading.title}`, onscroll: () => { follow(); void readAhead(); } }, tail);
+  const text = el("div", { class: "text", tabindex: 0, role: "region", "aria-label": `Transcript of ${reading.title}`, onscroll: () => { follow(); readAhead(); } }, tail);
   const found = el("span", { class: "sm muted found", role: "status" });
   const search = el("input", {
     type: "search",
@@ -55,7 +59,7 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host, args:
       hit = 0;
       for (const row of rows) mark(row);
       showHits(true);
-      if (match) void readAll();
+      if (match) readAll();
     },
     onkeydown: (event) => {
       if ((event as KeyboardEvent).key === "Enter") step((event as KeyboardEvent).shiftKey ? -1 : 1);
@@ -123,6 +127,7 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host, args:
       rows.push(row);
       tail.before(...row.nodes);
     }
+    drawn = captions.lines.length;
     select(Math.min(selected, rows.length - 1));
     showTail();
   };
@@ -134,10 +139,13 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host, args:
     tail.replaceChildren(el("span", { class: "bad" }, failure.sentence), ...(failure.retry ? [el("button", { "data-k": "retry", onclick: retry }, "Try again")] : []));
   };
 
+  /** Whether there is a next page, and it can be had. */
+  const canRead = (): boolean => !captions.complete && host.canCallTools && failure === undefined;
+
   const showHits = (jump: boolean): void => {
     hits = [...text.querySelectorAll("mark")];
     const more = !captions.complete;
-    const reads = more && host.canCallTools && failure === undefined;
+    const reads = canRead();
     found.textContent = !match
       ? ""
       : hits.length
@@ -171,8 +179,7 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host, args:
 
   /** Reads one more page. False when there is none, or it can't be had. */
   const more = async (): Promise<boolean> => {
-    if (captions.complete || !host.canCallTools || failure !== undefined) return false;
-    const before = captions.lines.length;
+    if (!canRead()) return false;
     try {
       await captions.more();
     } catch (err) {
@@ -180,19 +187,25 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host, args:
     }
     if (!root.contains(text)) return false;
     const none = hits.length === 0;
-    if (captions.lines.length > before || captions.complete) grow();
+    // The page may have been asked for twice, for scrolling and for a search.
+    if (captions.lines.length > drawn) grow();
     else showTail();
     showHits(none);
     return failure === undefined;
   };
 
-  const readAhead = async (): Promise<void> => {
-    while (text.scrollHeight - text.scrollTop - text.clientHeight < AHEAD && (await more()));
+  const readWhile = async (wanted: () => boolean): Promise<void> => {
+    while (wanted() && (await more()));
+  };
+
+  // Scrolling and typing call these many times a second; each reads once at a time.
+  const readAhead = (): void => {
+    if (canRead()) ahead ??= readWhile(() => text.scrollHeight - text.scrollTop - text.clientHeight < AHEAD).finally(() => (ahead = undefined));
   };
 
   /** A search has to cover the whole video, so it reads the rest. */
-  const readAll = async (): Promise<void> => {
-    while (match && (await more()));
+  const readAll = (): void => {
+    if (canRead()) all ??= readWhile(() => match !== undefined).finally(() => (all = undefined));
   };
 
   const retry = (): void => {
@@ -200,7 +213,8 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host, args:
     showTail();
     showHits(false);
     text.focus({ preventScroll: true });
-    void (match ? readAll() : more());
+    if (match) readAll();
+    else void more();
   };
 
   const note = origin(captions);
@@ -212,6 +226,6 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host, args:
   ]);
   grow();
   showHits(false);
-  void readAhead();
+  readAhead();
   return true;
 }

@@ -180,11 +180,8 @@ func TestShowTranscriptTool(t *testing.T) {
 	if n := f.backend.calls.Load(); n != 1 {
 		t.Errorf("yt-dlp ran %d times, want 1", n)
 	}
-	if msg := callErr(t, f, "show_transcript", map[string]any{"url": "vidNoSubs00"}); !strings.HasPrefix(msg, "this video has no captions to show: no subtitles in language") {
+	if msg := callErr(t, f, "show_transcript", map[string]any{"url": "vidNoSubs00"}); !strings.HasPrefix(msg, "no subtitles in language") {
 		t.Errorf("error without captions = %q", msg)
-	}
-	if msg := callErr(t, f, "show_transcript", map[string]any{"url": "fakeError00"}); strings.Contains(msg, "no captions") {
-		t.Errorf("another failure is reported as missing captions: %q", msg)
 	}
 }
 
@@ -202,7 +199,7 @@ func TestShowTranscriptPage(t *testing.T) {
 	}
 	s := &server{
 		backend: &stubBackend{file: ytdlp.SubtitleFile{Info: ytdlp.VideoInfo{ID: "x"}, Lang: "en", Format: transcript.FormatVTT, Data: []byte(data.String())}},
-		allow:   allow, cache: newTranscriptCache(time.Minute, 1, 1<<20, time.Now), log: discardLogger(),
+		allow:   allow, cache: newTranscriptCache(time.Minute, 2, 1<<20, time.Now), log: discardLogger(),
 	}
 	_, out, err := s.showTranscript(t.Context(), nil, showTranscriptInput{URL: "dQw4w9WgXcQ"})
 	if err != nil {
@@ -210,5 +207,28 @@ func TestShowTranscriptPage(t *testing.T) {
 	}
 	if out.Returned != showTranscriptPage || !out.HasMore || out.TotalSegments != showTranscriptPage+50 {
 		t.Errorf("returned %d of %d, more = %v", out.Returned, out.TotalSegments, out.HasMore)
+	}
+	// The app reads on with the track it was shown, not with this call's arguments.
+	s.backend = &stubBackend{}
+	_, rest, err := s.getTranscript(t.Context(), nil, getTranscriptInput{URL: out.URL, Lang: out.Lang, Source: out.Source, Offset: out.NextOffset})
+	if err != nil || rest.Returned != 50 {
+		t.Errorf("rest: returned %d, err = %v, want 50 lines from the cache", rest.Returned, err)
+	}
+}
+
+// TestChaptersAreBounded checks that a video can't flood the answer with
+// chapters, long titles or impossible times.
+func TestChaptersAreBounded(t *testing.T) {
+	chapters := slices.Repeat([]ytdlp.Chapter{{StartTime: 1e300, EndTime: -5, Title: strings.Repeat("é", maxChapterTitle+1)}}, maxChapters+1)
+	out, truncated := chaptersOut(chapters)
+	if len(out) != maxChapters || !truncated {
+		t.Fatalf("got %d chapters, truncated = %v", len(out), truncated)
+	}
+	want := chapterOut{Start: "2777:46:40", StartSeconds: maxChapterSecond, Title: strings.Repeat("é", maxChapterTitle-1) + "…"}
+	if out[0] != want {
+		t.Errorf("chapter = %+v, want %+v", out[0], want)
+	}
+	if out, truncated := chaptersOut(chapters[:maxChapters]); len(out) != maxChapters || truncated {
+		t.Errorf("exactly the limit: %d chapters, truncated = %v", len(out), truncated)
 	}
 }

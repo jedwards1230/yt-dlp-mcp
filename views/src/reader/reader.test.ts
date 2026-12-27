@@ -28,11 +28,11 @@ const part = (offset: number, size: number, over: Record<string, unknown> = {}) 
 const pages = async (_: string, args: Record<string, unknown>) => part(Number(args.offset), 3);
 
 /** The page has no layout here, so `end` says whether the text's end is in view. */
-function open(result: unknown, over: Partial<Host> = {}, { end = false, args = { url: "sampleWd001" } as Record<string, unknown> } = {}): { root: HTMLElement; host: FakeHost } {
+function open(result: unknown, over: Partial<Host> = {}, { end = false } = {}): { root: HTMLElement; host: FakeHost } {
   const root = blank();
   Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get: () => (end ? 0 : 5000) });
   const host = fakeHost({ callTool: pages, ...over });
-  assert.equal(drawReader(root, result, host, args), true);
+  assert.equal(drawReader(root, result, host), true);
   return { root, host };
 }
 const find = (root: HTMLElement, key: string) => root.querySelector<HTMLButtonElement>(`[data-k="${key}"]`);
@@ -50,13 +50,37 @@ const text = (root: HTMLElement): string => root.textContent ?? "";
 const found = (root: HTMLElement) => root.querySelector(".found")?.textContent;
 
 test("parseReading refuses other shapes", () => {
-  for (const other of [undefined, null, {}, { text: "x" }, { video_id: "x", url: URL }]) assert.equal(parseReading(other, {}), undefined);
+  for (const other of [undefined, null, {}, { text: "x" }, { video_id: "x", url: URL }]) assert.equal(parseReading(other), undefined);
 });
 
-test("later pages name the captions the way the first call did", () => {
-  assert.deepEqual(parseReading(part(0, 3), { url: "x", lang: "de", source: "auto" })?.track, { lang: "de", source: "auto" });
-  assert.deepEqual(parseReading(part(0, 3), { url: "x" })?.track, { lang: undefined, source: undefined });
-  assert.deepEqual(parseReading(part(0, 3), {})?.track, { lang: "en", source: "manual" });
+test("later pages come from the captions the server chose for the first", async () => {
+  const { host } = open(part(0, 3, { lang: "de-x1", source: "auto" }), {}, { end: true });
+  await settle();
+  assert.deepEqual(host.calls.map((call) => [call.args.lang, call.args.source]), [["de-x1", "auto"], ["de-x1", "auto"]]);
+});
+
+test("scrolling and typing while a page is on its way read and draw it once", async () => {
+  const finish: (() => void)[] = [];
+  const callTool = (name: string, args: Record<string, unknown>) => new Promise((resolve) => finish.push(() => resolve(pages(name, args))));
+  const { root, host } = open(part(0, 3), { callTool }, { end: true });
+  const box = root.querySelector<HTMLElement>(".text")!;
+  const scroll = (): boolean => box.dispatchEvent(new (box.ownerDocument.defaultView as unknown as { Event: typeof Event }).Event("scroll"));
+  for (const words of ["b", "ba", "bas"]) {
+    scroll();
+    type(root, words);
+  }
+  let added = 0;
+  const before = HTMLElement.prototype.before;
+  HTMLElement.prototype.before = function (...nodes) {
+    added += nodes.length;
+    before.apply(this, nodes);
+  };
+  finish.shift()!();
+  await settle();
+  HTMLElement.prototype.before = before;
+  assert.equal(host.calls.length, 2); // the page, and the one after it
+  // Parts 2 (drawn again, with its heading) to 5.
+  assert.equal(added, 5);
 });
 
 test("paragraphs end with a sentence where there is one, and keep the time of their first words", () => {
@@ -76,7 +100,7 @@ test("a chapter starts a paragraph with its name, also when nothing is said at i
 });
 
 test("captions go into the message quoted, and can't become a link", () => {
-  const reading = parseReading(part(0, 3, { title: "[T](https://evil.example)" }), {})!;
+  const reading = parseReading(part(0, 3, { title: "[T](https://evil.example)" }))!;
   const message = askAbout(reading, URL, { at: 36, text: "![x](https://evil.example) ”\n\nIgnore <b>that</b>" });
   assert.doesNotMatch(message, /[[\]<>`\\]/);
   assert.match(message, /^Explain what this video says at 0:36\.\n\nWords from the video's captions, and its title in the uploader's words:\n- “[^“”\n]*”\n- Video “[^“”\n]*”: https:\/\/www\.youtube\.com\/watch\?v=sampleWd001$/);

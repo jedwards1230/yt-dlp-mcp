@@ -143,10 +143,12 @@ Output: `id`, `title`, `url`, `channel`, `channel_id`, `channel_url`, `channel_h
 `availability`, `language`, `age_limit`, `view_count`, `like_count`, `comment_count`,
 `description`, `description_truncated`, `description_length` (full length in
 characters), `chapters[]` of `start` (`mm:ss` or `hh:mm:ss`), `start_seconds`,
-`end_seconds`, `title`; `categories`, `tags`, `has_subtitles`, `subtitle_languages`
+`end_seconds`, `title` (at most 200 chapters, then `chapters_truncated` is true; titles are
+cut to 200 characters); `categories`, `tags`, `has_subtitles`, `subtitle_languages`
 (manual track codes), `has_automatic_captions`, `automatic_captions_original` (such as
 `en-orig`), `automatic_captions_count`. Enforced by `TestGetInfoTool`,
 `TestGetInfoErrors`, `TestDescriptionTruncation` (`internal/mcpserver/server_test.go`),
+`TestChaptersAreBounded` (`internal/mcpserver/apps_test.go`),
 `TestInfo` (`internal/ytdlp/runner_test.go`).
 
 ### §5.3 `list_subtitles`
@@ -275,7 +277,7 @@ calls. Enforced by `TestShowInfoTool` (`internal/mcpserver/apps_test.go`) and
 | `source` | string | `any` | as in §5.4 |
 
 A transcript for the user to read. Output: the fields of §5.4 for the first 200 caption
-lines with their times, plus `chapters[]` as in §5.2, all from one yt-dlp run. The rest is
+lines with their times, plus `chapters[]` and `chapters_truncated` as in §5.2, all from one yt-dlp run. The rest is
 read with `get_video_transcript`, which finds the transcript in the server's cache. Links
 to the `reader` app (§5.6). It is a separate tool because the model reads transcripts for
 itself all the time, and a host would open the app on each of those calls. Enforced by
@@ -302,7 +304,7 @@ what did not work. Enforced by `views/src/shared/shared.test.ts`.
 | bad query | `query is required`, `query is N characters; the limit is 200`, `query must not contain control characters or newlines` | `TestSearchTool` |
 | bad language | `language "…" is not a subtitle language code like "en", "pt-BR", "en-orig" or "en-eEY6OEpapPo"; call list_subtitles for the codes this video has` | `TestValidateLang`, `TestGetTranscriptErrors` |
 | video unavailable (removed, private, never existed) | `video "<id>" is unavailable: <reason>` (`the video is unavailable: …` when yt-dlp reported no id), from every URL tool. The reason is yt-dlp's last `ERROR:` line, else its last extractor warning, else `yt-dlp found no title, channel or other metadata for it; it may be private, removed or never have existed` | `TestUnavailableVideo`, `TestDecodeInfoUnavailable`, `TestUnavailableReason`, `TestUnavailableVideoTools`; live: `unavailable_video` in `TestLiveSmoke` |
-| missing language | `no subtitles in language "de"; available manual: en, fr; auto: en-orig, en, … (N more) (call list_subtitles for names)` (`manual `/`automatic ` before `subtitles` when `source` is set). When the video lists no tracks at all and yt-dlp warned why (a bot check, for example), `; yt-dlp warned: <warning>` follows. From `show_transcript`, `this video has no captions to show: ` comes first | `TestTranscriptErrors`, `TestSummarizeAutomaticCaps`, `TestUnavailableVideo`, `TestShowTranscriptTool` |
+| missing language | `no subtitles in language "de"; available manual: en, fr; auto: en-orig, en, … (N more) (call list_subtitles for names)` (`manual `/`automatic ` before `subtitles` when `source` is set). When the video lists no tracks at all and yt-dlp warned why (a bot check, for example), `; yt-dlp warned: <warning>` follows | `TestTranscriptErrors`, `TestSummarizeAutomaticCaps`, `TestUnavailableVideo` |
 | unsupported track format | `the en track is only available as "ttml", which this server cannot convert (supported: json3, vtt, srt)`; when that is a manual track and automatic captions exist in `lang`, `; automatic captions exist in en, so retry with source="auto"` follows | `TestTranscriptErrors`, `TestGetTranscriptErrors` |
 | page past the end | `offset N is past the end of the transcript (M segments; valid offsets are 0-(M-1))` | `TestPaginate`, `TestGetTranscriptTool` |
 | timeout | `yt-dlp timed out after 60s (YTDLP_MCP_TIMEOUT); the site may be slow or blocking requests — retry later`, or, when the call queued for a slot, `…, Ns of it waiting for a free yt-dlp slot (YTDLP_MCP_MAX_CONCURRENCY); the server is busy — retry shortly` | `TestTimeoutKillsProcessGroup`, `TestTimeoutCoversSlotWait` |

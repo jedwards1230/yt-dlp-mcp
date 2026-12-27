@@ -48,6 +48,9 @@ const (
 	descriptionLimit      = 1500
 	defaultTranscriptPage = 500
 	maxTranscriptPage     = 2000
+	maxChapters           = 200
+	maxChapterTitle       = 200   // characters
+	maxChapterSecond      = 1e7   // about 115 days, far past any real video
 	showTranscriptPage    = 200   // enough to start reading; the reader app loads the rest
 	maxPageBytes          = 40000 // UTF-8 bytes of page text, not characters
 	defaultLang           = "en"

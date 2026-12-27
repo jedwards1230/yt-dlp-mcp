@@ -36,11 +36,8 @@ export interface AppOptions {
   loading(args: Record<string, unknown>): string;
   /** What to say when the tool fails and there is nothing more exact to tell. */
   failed: string;
-  /**
-   * Draws a successful result. Returning false means it was not what this app shows.
-   * `args` are the tool's arguments, empty when the client did not send them.
-   */
-  draw(result: unknown, host: Host, args: Record<string, unknown>): boolean;
+  /** Draws a successful result. Returning false means it was not what this app shows. */
+  draw(result: unknown, host: Host): boolean;
 }
 
 /** Opening a link or sending a message may wait for the user to agree. */
@@ -50,19 +47,14 @@ export function startApp(options: AppOptions): void {
   const { root } = options;
   const app = new App({ name: options.name, version: "1.0.0" });
 
-  let args: Record<string, unknown> = {};
-
   // Every handler is registered before connect(), or an early result is lost.
-  app.ontoolinput = (input) => {
-    args = input.arguments ?? {};
-    showState(root, options.loading(args));
-  };
+  app.ontoolinput = (input) => showState(root, options.loading(input.arguments ?? {}));
 
   app.ontoolresult = (result) => {
     try {
       if (result.isError) {
         showState(root, problem(errorText(result), options.failed).sentence, undefined, "error");
-      } else if (!options.draw(structuredOf(result), hostFor(app), args)) {
+      } else if (!options.draw(structuredOf(result), hostFor(app))) {
         showState(root, "This result can't be shown here", "The full answer is in the chat.", "error");
       }
     } catch (err) {

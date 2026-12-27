@@ -11,5 +11,5 @@ startApp({
   root,
   loading: () => "Getting the transcript…",
   failed: "Couldn't get the transcript.",
-  draw: (result, host, args) => drawReader(root, result, host, args),
+  draw: (result, host) => drawReader(root, result, host),
 });

@@ -16,12 +16,12 @@ export interface Reading {
   title: string;
   chapters: Chapter[];
   first: Page;
-  /** Names the same captions again, so the server finds the transcript it has just read. */
+  /** The captions the server chose, named so that later pages come from the same ones. */
   track: { lang?: string; source?: string };
 }
 
 /** Reads a show_transcript result. Undefined means it isn't one. */
-export function parseReading(result: unknown, args: Record<string, unknown>): Reading | undefined {
+export function parseReading(result: unknown): Reading | undefined {
   const first = parsePage(result);
   if (!first || !isObject(result)) return undefined;
   const id = text(result.video_id);
@@ -38,8 +38,7 @@ export function parseReading(result: unknown, args: Record<string, unknown>): Re
     title: clip(text(result.title) ?? "Untitled video", 120),
     chapters: chapters.sort((a, b) => a.start - b.start),
     first,
-    // Without the arguments, what the server reports it used is the next best.
-    track: args.url === undefined ? { lang: text(result.lang), source: text(result.source) } : { lang: text(args.lang), source: text(args.source) },
+    track: { lang: text(result.lang), source: text(result.source) },
   };
 }
 
