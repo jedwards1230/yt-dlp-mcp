@@ -206,7 +206,7 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host, args:
   const note = origin(captions);
   mount(root, () => [
     el("div", { class: "bar" }, search, found, previous, following),
-    note && el("p", { class: "note sm muted" }, note),
+    note && el("p", { class: "note sm" }, note),
     text,
     picks && el("div", { class: "bot" }, host.canSendMessages && ask, canOpen && open),
   ]);
