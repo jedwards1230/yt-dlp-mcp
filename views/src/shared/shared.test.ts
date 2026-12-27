@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { clip, clock, day, shortCount } from "./format.ts";
+import { marked, matcher } from "./highlight.ts";
 import { pager } from "./pager.ts";
 import { problem } from "./problem.ts";
 import { createQueue } from "./queue.ts";
@@ -150,4 +151,15 @@ test("a message goes out once, and a refused one can be sent again", async () =>
   assert.equal(draw("b").disabled, false);
   assert.doesNotMatch(root.textContent ?? "", /Sent/);
   assert.equal(draw("a").disabled, true);
+});
+
+test("a phrase is found whatever its case, spacing and apostrophes, and never read as a pattern", () => {
+  page();
+  const parts = (text: string, phrase: string) => marked(text, matcher(phrase)).map((part) => (part instanceof HTMLElement ? `[${part.textContent}]` : part)).join("");
+  assert.equal(parts("The Limit  screw. limit screws", " limit screw "), "The [Limit  screw]. [limit screw]s");
+  assert.equal(parts("Don’t. don't", "DON'T"), "[Don’t]. [don't]");
+  assert.equal(parts("a.b axb (c++) <b>", "a.b"), "[a.b] axb (c++) <b>");
+  assert.equal(parts("a.b axb (c++) <b>", "(c++)"), "a.b axb [(c++)] <b>");
+  assert.equal(parts("x-y and/or", "x-y"), "[x-y] and/or");
+  assert.equal(matcher(" a "), undefined);
 });
