@@ -163,3 +163,11 @@ test("a phrase is found whatever its case, spacing and apostrophes, and never re
   assert.equal(parts("x-y and/or", "x-y"), "[x-y] and/or");
   assert.equal(matcher(" a "), undefined);
 });
+
+test("with wordStart a match inside a word is none, as on the server", () => {
+  const all = (text: string, phrase: string): string[] => [...text.matchAll(matcher(phrase, true)!)].map(([found]) => found);
+  assert.deepEqual(all("changer, Hanger hangers éhanger 9hanger -hanger", "hanger"), ["Hanger", "hanger", "hanger"]);
+  // No spaces between words, and a phrase that starts with a sign.
+  assert.deepEqual(all("我喜欢面包", "面包"), ["面包"]);
+  assert.deepEqual(all("gcc++ x", "++"), ["++"]);
+});
