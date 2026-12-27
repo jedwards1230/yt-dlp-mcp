@@ -4,7 +4,7 @@ import { el, mount } from "../shared/dom.ts";
 import { clock, plural } from "../shared/format.ts";
 import { marked, matcher } from "../shared/highlight.ts";
 import type { Host } from "../shared/host.ts";
-import { reasonOf } from "../shared/result.ts";
+import { problem, type Problem } from "../shared/problem.ts";
 import { statusLine } from "../shared/status.ts";
 import { transcript } from "../shared/transcript.ts";
 import { isYouTube, watchUrl } from "../shared/video.ts";
@@ -12,6 +12,8 @@ import { askAbout, origin, paragraphs, parseReading, type Paragraph } from "./mo
 
 /** How close to the end of the text, in pixels, the next page is read. */
 const AHEAD = 600;
+/** How much of a part, in pixels, has to show for it to count as on screen. */
+const EDGE = 28;
 
 interface Row {
   paragraph: Paragraph;
@@ -34,14 +36,15 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host, args:
 
   // A transcript can have thousands of paragraphs, so each is drawn once and changed in place.
   const rows: Row[] = [];
+  /** The part the buttons act on. */
   let selected = 0;
   let match: RegExp | undefined;
   let hits: HTMLElement[] = [];
   let hit = 0;
-  let failure: string | undefined;
+  let failure: Problem | undefined;
 
   const tail = el("div", { class: "tail sm muted", role: "status" });
-  const text = el("div", { class: "text", tabindex: 0, role: "region", "aria-label": `Transcript of ${reading.title}`, onscroll: () => void readAhead() }, tail);
+  const text = el("div", { class: "text", tabindex: 0, role: "region", "aria-label": `Transcript of ${reading.title}`, onscroll: () => { follow(); void readAhead(); } }, tail);
   const found = el("span", { class: "sm muted found", role: "status" });
   const search = el("input", {
     type: "search",
@@ -50,7 +53,6 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host, args:
     oninput: () => {
       match = matcher(search.value);
       hit = 0;
-      status.clear();
       for (const row of rows) mark(row);
       showHits(true);
       if (match) void readAll();
@@ -61,7 +63,8 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host, args:
   });
   const previous = el("button", { "data-k": "previous", "aria-label": "Previous match", onclick: () => step(-1) }, "↑");
   const following = el("button", { "data-k": "following", "aria-label": "Next match", onclick: () => step(1) }, "↓");
-  const ask = el("button", { class: "primary", "data-k": "ask", onclick: () => void status.send(askAbout(reading, address, rows[selected]!.paragraph)) }, "Ask about this part");
+  /** Holds the Ask button of the selected part. */
+  const ask = el("div", { class: "ask" });
   const open = el("button", { "data-k": "open", onclick: () => status.open(watchUrl(reading, rows[selected]!.paragraph.at)!) });
 
   const mark = ({ words, paragraph }: Row): void => {
@@ -77,14 +80,32 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host, args:
       if (picks) row?.time.setAttribute("aria-pressed", String(at === index));
     }
     selected = index;
-    open.textContent = isYouTube(reading) ? `Open at ${clock(rows[index]!.paragraph.at)}` : "Open the video page";
+    const { paragraph } = rows[index]!;
+    if (host.canSendMessages) ask.replaceChildren(status.ask(String(index), "Ask about this part", () => askAbout(reading, address, paragraph)), status.under(String(index)));
+    open.textContent = isYouTube(reading) ? `Open at ${clock(paragraph.at)}` : "Open the video page";
+  };
+
+  /**
+   * Keeps the selected part on screen: once it is scrolled away, the first part
+   * that starts in view takes over, so the buttons never act on words out of sight.
+   */
+  const follow = (): void => {
+    const { top, bottom } = text.getBoundingClientRect();
+    const now = rows[selected]?.box.getBoundingClientRect();
+    if (!picks || !now || (now.bottom > top + EDGE && now.top < bottom - EDGE)) return;
+    let [low, high] = [0, rows.length - 1];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (rows[middle]!.box.getBoundingClientRect().top < top - 1) low = middle + 1;
+      else high = middle;
+    }
+    // A long part can fill the box without starting in it.
+    if (low > 0 && rows[low]!.box.getBoundingClientRect().top > bottom - EDGE) low -= 1;
+    if (low !== selected) select(low);
   };
 
   const rowOf = (paragraph: Paragraph, index: number): Row => {
-    const pick = (): void => {
-      status.clear();
-      select(index);
-    };
+    const pick = (): void => select(index);
     const label = clock(paragraph.at);
     const time = picks ? el("button", { class: "bare time", "data-k": `p${index}`, "aria-label": `Pick the part at ${label}`, "aria-pressed": "false" }, label) : el("span", { class: "time" }, label);
     const words = el("p", {}, paragraph.text);
@@ -110,7 +131,7 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host, args:
     if (captions.complete) return tail.replaceChildren();
     if (!host.canCallTools) return tail.replaceChildren(`These are the first ${plural(captions.lines.length, "caption line")} of ${captions.total}. This chat app can't load the rest here.`);
     if (failure === undefined) return tail.replaceChildren("Loading more…");
-    tail.replaceChildren(el("span", {}, el("span", { class: "bad" }, "Couldn't load the rest. "), failure), el("button", { "data-k": "retry", onclick: retry }, "Try again"));
+    tail.replaceChildren(el("span", { class: "bad" }, failure.sentence), ...(failure.retry ? [el("button", { "data-k": "retry", onclick: retry }, "Try again")] : []));
   };
 
   const showHits = (jump: boolean): void => {
@@ -130,7 +151,10 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host, args:
     for (const button of [previous, following]) button.toggleAttribute("disabled", hits.length === 0);
     hits.forEach((node, i) => node.classList.toggle("now", i === hit));
     const now = hits[hit];
-    if (jump && now) center(now);
+    if (!jump || !now) return;
+    center(now);
+    const holder = rows.findIndex(({ box }) => box.contains(now));
+    if (holder >= 0) select(holder);
   };
 
   /** Scrolls the text only. scrollIntoView would move the chat around the page as well. */
@@ -152,7 +176,7 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host, args:
     try {
       await captions.more();
     } catch (err) {
-      failure = reasonOf(err);
+      failure = problem(err, "Couldn't load the rest of the transcript.");
     }
     if (!root.contains(text)) return false;
     const none = hits.length === 0;
@@ -163,7 +187,7 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host, args:
   };
 
   const readAhead = async (): Promise<void> => {
-    if (text.scrollHeight - text.scrollTop - text.clientHeight < AHEAD) await more();
+    while (text.scrollHeight - text.scrollTop - text.clientHeight < AHEAD && (await more()));
   };
 
   /** A search has to cover the whole video, so it reads the rest. */
@@ -184,10 +208,10 @@ export function drawReader(root: HTMLElement, result: unknown, host: Host, args:
     el("div", { class: "bar" }, search, found, previous, following),
     note && el("p", { class: "note sm muted" }, note),
     text,
-    status.node,
     picks && el("div", { class: "bot" }, host.canSendMessages && ask, canOpen && open),
   ]);
   grow();
   showHits(false);
+  void readAhead();
   return true;
 }

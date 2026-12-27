@@ -44,7 +44,7 @@ answers `404`.
   `YTDLP_MCP_TIMEOUT` expires (§7).
 - **Identity.** `initialize` reports `serverInfo.name` `yt-dlp-mcp` and the build
   version, and `instructions` describe the `search_videos`, `get_info`, `get_video_transcript` flow and
-  when to use `show_video_search` or `show_video_info` instead.
+  when to use `show_video_search`, `show_video_info` or `show_transcript` instead.
 - **Shutdown.** On `SIGTERM` or `SIGINT` the server stops accepting connections and
   gives in-flight calls 25 s, then closes the remaining connections, which cancels
   their calls on the terms of **Disconnects** above. Enforced by
@@ -99,7 +99,7 @@ that yt-dlp never starts for a rejected URL.
 
 ## §5 Tools
 
-Exactly six tools. Their names avoid generic verbs such as a bare `search` or
+Exactly seven tools. Their names avoid generic verbs such as a bare `search` or
 `get_transcript`, which other MCP servers also use, so they stay unique behind a
 gateway that does not prefix tool names (`search_videos` and `get_video_transcript`
 were `search` and `get_transcript` before v0.2.0). All are annotated read-only,
@@ -242,6 +242,7 @@ results are the same either way.
 |---|---|---|---|---|
 | `shortlist` | `ui://yt-dlp-mcp/shortlist` | `show_video_search` | `get_info`, for a row the user opens, at most two at a time | thumbnails from `https://i.ytimg.com` |
 | `inside` | `ui://yt-dlp-mcp/inside` | `show_video_info` | `get_video_transcript`, once the user opens a chapter, one page at a time | the thumbnail from `https://i.ytimg.com` |
+| `reader` | `ui://yt-dlp-mcp/reader` | `show_transcript` | `get_video_transcript` for the next page, when the user nears the end of the text or searches, one page at a time | nothing |
 
 - **Link.** Only a tool made for showing something carries `_meta.ui.resourceUri`; every
   other tool carries no `ui` metadata. Enforced by `TestAppToolLinks`.
@@ -265,6 +266,22 @@ video for itself, often several in a row, and a host would open the app on each 
 calls. Enforced by `TestShowInfoTool` (`internal/mcpserver/apps_test.go`) and
 `TestDescriptionTruncation` (`internal/mcpserver/server_test.go`).
 
+### §5.8 `show_transcript`
+
+| Input | Type | Default | Rules |
+|---|---|---|---|
+| `url` | string | required | §4 |
+| `lang` | string | `en` | as in §5.4 |
+| `source` | string | `any` | as in §5.4 |
+
+A transcript for the user to read. Output: the fields of §5.4 for the first 200 caption
+lines with their times, plus `chapters[]` as in §5.2, all from one yt-dlp run. The rest is
+read with `get_video_transcript`, which finds the transcript in the server's cache. Links
+to the `reader` app (§5.6). It is a separate tool because the model reads transcripts for
+itself all the time, and a host would open the app on each of those calls. Enforced by
+`TestShowTranscriptTool`, `TestShowTranscriptPage` (`internal/mcpserver/apps_test.go`) and
+`TestTranscriptAsksForChapters` (`internal/ytdlp/runner_test.go`).
+
 ## §6 Errors
 
 A failed tool call is an MCP tool result with `isError: true` and one text item that
@@ -285,7 +302,7 @@ what did not work. Enforced by `views/src/shared/shared.test.ts`.
 | bad query | `query is required`, `query is N characters; the limit is 200`, `query must not contain control characters or newlines` | `TestSearchTool` |
 | bad language | `language "…" is not a subtitle language code like "en", "pt-BR", "en-orig" or "en-eEY6OEpapPo"; call list_subtitles for the codes this video has` | `TestValidateLang`, `TestGetTranscriptErrors` |
 | video unavailable (removed, private, never existed) | `video "<id>" is unavailable: <reason>` (`the video is unavailable: …` when yt-dlp reported no id), from every URL tool. The reason is yt-dlp's last `ERROR:` line, else its last extractor warning, else `yt-dlp found no title, channel or other metadata for it; it may be private, removed or never have existed` | `TestUnavailableVideo`, `TestDecodeInfoUnavailable`, `TestUnavailableReason`, `TestUnavailableVideoTools`; live: `unavailable_video` in `TestLiveSmoke` |
-| missing language | `no subtitles in language "de"; available manual: en, fr; auto: en-orig, en, … (N more) (call list_subtitles for names)` (`manual `/`automatic ` before `subtitles` when `source` is set). When the video lists no tracks at all and yt-dlp warned why (a bot check, for example), `; yt-dlp warned: <warning>` follows | `TestTranscriptErrors`, `TestSummarizeAutomaticCaps`, `TestUnavailableVideo` |
+| missing language | `no subtitles in language "de"; available manual: en, fr; auto: en-orig, en, … (N more) (call list_subtitles for names)` (`manual `/`automatic ` before `subtitles` when `source` is set). When the video lists no tracks at all and yt-dlp warned why (a bot check, for example), `; yt-dlp warned: <warning>` follows. From `show_transcript`, `this video has no captions to show: ` comes first | `TestTranscriptErrors`, `TestSummarizeAutomaticCaps`, `TestUnavailableVideo`, `TestShowTranscriptTool` |
 | unsupported track format | `the en track is only available as "ttml", which this server cannot convert (supported: json3, vtt, srt)`; when that is a manual track and automatic captions exist in `lang`, `; automatic captions exist in en, so retry with source="auto"` follows | `TestTranscriptErrors`, `TestGetTranscriptErrors` |
 | page past the end | `offset N is past the end of the transcript (M segments; valid offsets are 0-(M-1))` | `TestPaginate`, `TestGetTranscriptTool` |
 | timeout | `yt-dlp timed out after 60s (YTDLP_MCP_TIMEOUT); the site may be slow or blocking requests — retry later`, or, when the call queued for a slot, `…, Ns of it waiting for a free yt-dlp slot (YTDLP_MCP_MAX_CONCURRENCY); the server is busy — retry shortly` | `TestTimeoutKillsProcessGroup`, `TestTimeoutCoversSlotWait` |
@@ -319,7 +336,7 @@ the live subtest, `test/live/live_test.go`.
   of a video with no downloadable formats, but also makes yt-dlp report an unavailable
   video with exit status 0 and a placeholder record; the server recognizes that record
   (no id, or no title, channel or uploader of the extractor's own) and returns the §6
-  "unavailable" error instead. `get_video_transcript` also adds `--no-simulate` (`-O` implies
+  "unavailable" error instead. `get_video_transcript` and `show_transcript` also add `--no-simulate` (`-O` implies
   `--simulate`, which would skip writing subtitles),
   `--extractor-args youtube:skip=translated_subs`, `--write-subs` and/or
   `--write-auto-subs`, `--sub-langs`, `--sub-format json3/vtt/srt`, `-P <scratch dir>`

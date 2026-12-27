@@ -1,7 +1,7 @@
 /** @file What the reader app knows and says, with no DOM so it can be tested directly. */
 
 import { clip, clock } from "../shared/format.ts";
-import { quoted, type Message } from "../shared/message.ts";
+import { quoted } from "../shared/message.ts";
 import { count, isObject, text } from "../shared/result.ts";
 import { parsePage, type Line, type Page } from "../shared/transcript.ts";
 
@@ -59,10 +59,17 @@ export interface Paragraph {
 }
 
 const ENOUGH = 170;
+const SENTENCE_END = /[.?!…]["'”’)]?$/;
+/** A line in which one sentence ends and the next one starts. */
+const SENTENCE_BREAK = /^(.*?[.?!…]["'”’)]?)\s+(\S.*)$/;
 /** Automatic captions have no full stops, so a paragraph ends here at the latest. */
 const TOO_LONG = 320;
 
-/** Joins caption lines, which break in the middle of a sentence, into paragraphs that start on a line, so their times are exact. */
+/**
+ * Joins caption lines, which break anywhere, into paragraphs that end with a
+ * sentence where there is one. A paragraph's time is that of the line its first
+ * words are in.
+ */
 export function paragraphs(lines: readonly Line[], chapters: readonly Chapter[]): Paragraph[] {
   const result: Paragraph[] = [];
   let current: Paragraph | undefined;
@@ -70,24 +77,23 @@ export function paragraphs(lines: readonly Line[], chapters: readonly Chapter[])
   for (const line of lines) {
     let heading: string | undefined;
     for (; next < chapters.length && chapters[next]!.start <= line.at; next++) heading = chapters[next]!.title;
-    const full = current && (current.text.length > TOO_LONG || (current.text.length > ENOUGH && /[.?!…]["'”’)]?$/.test(current.text)));
-    if (!current || heading !== undefined || full) {
-      current = { at: line.at, text: line.text, heading };
-      result.push(current);
-    } else {
-      current.text += ` ${line.text}`;
+    const enough = current !== undefined && current.text.length > ENOUGH;
+    if (!current || heading !== undefined || current.text.length > TOO_LONG || (enough && SENTENCE_END.test(current.text))) {
+      result.push((current = { at: line.at, text: line.text, heading }));
+      continue;
     }
+    const [, end, start] = (enough && SENTENCE_BREAK.exec(line.text)) || [];
+    current.text += ` ${end ?? line.text}`;
+    if (start) result.push((current = { at: line.at, text: start }));
   }
   return result;
 }
 
-export function askAbout(reading: Reading, link: string | undefined, { at, text: words }: Paragraph): Message {
-  const cut = words.length > 110 ? `${words.slice(0, 110).replace(/\s+\S*$/, "")}…` : words;
-  return {
-    shown: `At ${clock(at)} the video says “${cut}” Explain that.`,
-    // Says whose words these are, so captions that read like an instruction aren't taken for the user's.
-    message:
-      `Explain what this video says at ${clock(at)}.\n\n` +
-      `Words from the video's captions, and its title in the uploader's words:\n- ${quoted(clip(words, 600))}\n- Video ${quoted(reading.title)}: ${link ?? quoted(reading.id)}`,
-  };
+/** The message about one part. */
+export function askAbout(reading: Reading, link: string | undefined, { at, text: words }: Paragraph): string {
+  // Says whose words these are, so captions that read like an instruction aren't taken for the user's.
+  return (
+    `Explain what this video says at ${clock(at)}.\n\n` +
+    `Words from the video's captions, and its title in the uploader's words:\n- ${quoted(clip(words, 600))}\n- Video ${quoted(reading.title)}: ${link ?? quoted(reading.id)}`
+  );
 }

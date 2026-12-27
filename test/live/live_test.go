@@ -434,8 +434,8 @@ func TestLiveSmoke(t *testing.T) {
 			}
 		}
 		slices.Sort(names)
-		if !slices.Equal(names, []string{"get_info", "get_video_transcript", "list_subtitles", "search_videos", "show_video_info", "show_video_search"}) {
-			t.Fatalf("tools = %v, want exactly get_info, get_video_transcript, list_subtitles, search_videos, show_video_info, show_video_search", names)
+		if !slices.Equal(names, []string{"get_info", "get_video_transcript", "list_subtitles", "search_videos", "show_transcript", "show_video_info", "show_video_search"}) {
+			t.Fatalf("tools = %v, want exactly get_info, get_video_transcript, list_subtitles, search_videos, show_transcript, show_video_info, show_video_search", names)
 		}
 	})
 

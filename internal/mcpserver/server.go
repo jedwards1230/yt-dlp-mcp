@@ -1,6 +1,7 @@
-// Package mcpserver exposes the six read-only yt-dlp tools (search_videos,
+// Package mcpserver exposes the seven read-only yt-dlp tools (search_videos,
 // show_video_search, get_info, show_video_info, list_subtitles,
-// get_video_transcript) as an MCP server and serves it over streamable HTTP.
+// get_video_transcript, show_transcript) as an MCP server and serves it over
+// streamable HTTP.
 // search_videos and get_video_transcript name the video so they stay unique
 // beside other servers' generic search and get_transcript tools behind a
 // gateway that does not prefix tool names.
@@ -9,6 +10,8 @@
 // MCP App attached: a host that supports apps draws the result as a page the
 // user can act in. The app is a ui:// resource (see app and package views);
 // clients without app support get the same text result as from the plain tool.
+// show_transcript likewise shows the first page of a transcript in an app that
+// reads the rest by itself.
 //
 // Every URL argument is resolved through urlguard before ytdlp is called, and
 // every result is bounded: search is capped at 25 hits, descriptions are
@@ -88,6 +91,7 @@ const instructions = "Read-only access to online video metadata and transcripts 
 	"Typical flow: search_videos → get_info or list_subtitles → get_video_transcript, paginating with next_offset. " +
 	"When the user wants to choose from the results themselves, call show_video_search instead of search_videos. " +
 	"When the user wants to look at one video themselves, call show_video_info instead of get_info. " +
+	"When the user wants to read a transcript themselves, call show_transcript instead of get_video_transcript. " +
 	"Nothing is ever downloaded. URL arguments accept a video URL or a bare 11-character YouTube video id; " +
 	"only http(s) URLs on the server's host allowlist are accepted."
 

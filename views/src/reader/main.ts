@@ -10,6 +10,6 @@ startApp({
   name: "yt-dlp-mcp reader",
   root,
   loading: () => "Getting the transcript…",
-  failed: "There is no transcript to show",
+  failed: "Couldn't get the transcript.",
   draw: (result, host, args) => drawReader(root, result, host, args),
 });

@@ -66,7 +66,7 @@ h2 {
 
 mark.now {
   outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline-offset: 0;
 }
 
 .tail {
@@ -80,11 +80,21 @@ mark.now {
   padding: 0;
 }
 
+.ask {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.ask:empty {
+  display: none;
+}
+
 .bot {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   padding: 10px var(--pad);
   border-top: 1px solid var(--line);
