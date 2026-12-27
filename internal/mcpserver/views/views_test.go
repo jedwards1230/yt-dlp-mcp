@@ -12,7 +12,8 @@ import (
 var (
 	styleRe    = regexp.MustCompile(`(?s)<style[^>]*>(.*?)</style>`)
 	viewportRe = regexp.MustCompile(`\d(?:[sld]?v(?:h|b|min|max))\b`)
-	externalRe = regexp.MustCompile(`<(?:script|link|img|iframe)\b[^>]*\b(?:src|href)=`)
+	scriptRe   = regexp.MustCompile(`(?is)(<script\b[^>]*>).*?</script>`)
+	externalRe = regexp.MustCompile(`(?i)<(?:script|link|img|iframe)\b[^>]*\b(?:src|href)\s*=`)
 )
 
 // TestPages checks what every host needs from every built page: all code and
@@ -29,9 +30,8 @@ func TestPages(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			head, _, _ := strings.Cut(html, "<script")
-			_, tail, _ := strings.Cut(html, "</script>")
-			if m := externalRe.FindString(head + tail); m != "" {
+			// Script bodies may mention tags in strings; their opening tags still count.
+			if m := externalRe.FindString(scriptRe.ReplaceAllString(html, "$1</script>")); m != "" {
 				t.Errorf("loads something from outside the file: %s", m)
 			}
 			styles := styleRe.FindAllStringSubmatch(html, -1)
