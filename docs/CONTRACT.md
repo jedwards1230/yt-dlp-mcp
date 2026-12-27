@@ -13,7 +13,8 @@ this document in the same PR.
    directory that it removes, and has no tool that takes a filesystem path or an output
    location.
 2. **One backend.** Every tool answers by running the `yt-dlp` executable (§7). The
-   server has no other outbound network client.
+   server has no other outbound network client. The apps (§5.6) are pages for the
+   user's MCP client, which may load thumbnails itself; the server never fetches them.
 3. **Bounded.** Every response and every subprocess is limited in size and time (§5,
    §7).
 
@@ -42,7 +43,8 @@ answers `404`.
   older client a disconnect does not cancel the call; it runs until yt-dlp finishes or
   `YTDLP_MCP_TIMEOUT` expires (§7).
 - **Identity.** `initialize` reports `serverInfo.name` `yt-dlp-mcp` and the build
-  version, and `instructions` describe the `search_videos`, `get_info`, `get_video_transcript` flow.
+  version, and `instructions` describe the `search_videos`, `get_info`, `get_video_transcript` flow and
+  when to use `show_video_search` instead.
 - **Shutdown.** On `SIGTERM` or `SIGINT` the server stops accepting connections and
   gives in-flight calls 25 s, then closes the remaining connections, which cancels
   their calls on the terms of **Disconnects** above. Enforced by
@@ -69,6 +71,7 @@ variable is for, for operators: the README's Configuration section.
 | `YTDLP_MCP_AUTH_TOKEN` | none: environment only | unset, meaning no auth | any string that is not blank after trimming; set but blank (for example a Secret key holding an empty value) stops startup instead of turning auth off |
 | `YTDLP_MCP_LOG_LEVEL` | `-log-level` | `info` | `debug`, `info`, `warn`, `error`, in any case |
 | `YTDLP_MCP_CACHE_TTL` | `-cache-ttl` | `10m` | Go duration, `0` to `24h`; `0` disables the transcript cache (§5.4) |
+| `YTDLP_MCP_VIEWS_DIR` | `-views-dir` | unset, meaning the built-in pages | an existing folder; the app pages (§5.6) are read from it on every request. For developing the apps only |
 
 `-version` prints the version and exits; `-h` prints the flags. Logs are JSON on stderr.
 The token is never logged.
@@ -86,8 +89,8 @@ percent-encoded or non-ASCII hosts, and any whitespace, control character or bac
 YouTube URLs (`watch?v=`, `youtu.be/`, `/shorts/`, `/embed/`, `/live/`, `/v/`, `/e/`)
 are canonicalized to `https://www.youtube.com/watch?v=<id>`; playlist and channel URLs
 are rejected. YouTube inputs therefore need `www.youtube.com` on the allowlist, and so
-does `search_videos` (§5.1). Other hosts are rebuilt from their parsed scheme, host, path and
-query, without userinfo, port or fragment. yt-dlp never receives the raw input.
+do the two search tools (§5.1, §5.5). Other hosts are rebuilt from their parsed scheme,
+host, path and query, without userinfo, port or fragment. yt-dlp never receives the raw input.
 
 Enforced by `TestResolveAccepts`, `TestResolveRejects`, `TestResolveCustomAllowlist`,
 `TestNewAllowlist` (`internal/urlguard/urlguard_test.go`) and, end to end, by
@@ -96,7 +99,7 @@ that yt-dlp never starts for a rejected URL.
 
 ## §5 Tools
 
-Exactly four tools. Their names avoid generic verbs such as a bare `search` or
+Exactly five tools. Their names avoid generic verbs such as a bare `search` or
 `get_transcript`, which other MCP servers also use, so they stay unique behind a
 gateway that does not prefix tool names (`search_videos` and `get_video_transcript`
 were `search` and `get_transcript` before v0.2.0). All are annotated read-only,
@@ -219,6 +222,39 @@ Enforced by `TestGetTranscriptTool`, `TestGetTranscriptAutomatic`,
 YouTube, the `named_manual_track` subtest of `TestLiveSmoke` checks that the default
 `lang=en` picks a named manual track.
 
+### §5.5 `show_video_search`
+
+The same search as §5.1 for when the user wants to look over the videos: the same inputs
+(except that `limit` defaults to `8`), output and errors, plus a link to the `shortlist`
+app (§5.6). It is a separate tool because a host opens a linked app on every call, and
+`search_videos` is also the model's own first step, often repeated with other words.
+Enforced by `TestShowSearchTool` (`internal/mcpserver/apps_test.go`) and
+`TestSearchNeedsYouTubeAllowed` (`internal/mcpserver/server_test.go`).
+
+### §5.6 Apps
+
+An app is one HTML page, listed as a resource, that a client supporting
+[MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) shows with the result
+of a tool linked to it. Other clients ignore the link, and the tool's text and structured
+results are the same either way.
+
+| App | Resource | Opened by | Calls | Loads from other sites |
+|---|---|---|---|---|
+| `shortlist` | `ui://yt-dlp-mcp/shortlist` | `show_video_search` | `get_info`, for a row the user opens, at most two at a time | thumbnails from `https://i.ytimg.com` |
+
+- **Link.** Only a tool made for showing something carries `_meta.ui.resourceUri`; every
+  other tool carries no `ui` metadata. Enforced by `TestAppToolLinks`.
+- **Resource.** MIME type `text/html;profile=mcp-app`, one self-contained page with no
+  external script or style. `_meta.ui`, on both the listing and the content, asks for a
+  border and declares the exact origins the page may load images from, never a wildcard.
+  Enforced by `TestAppResources`, `TestShortlistImageHost`
+  (`internal/mcpserver/apps_test.go`) and `TestPages`
+  (`internal/mcpserver/views/views_test.go`).
+- **Degrades.** A button whose action the client does not support (sending a message to
+  the chat, opening a link, calling a tool) is not shown. A picture that is missing, fails
+  to load or belongs to a site other than YouTube is replaced by a plain shape. Enforced
+  by the tests in `views/src/`.
+
 ## §6 Errors
 
 A failed tool call is an MCP tool result with `isError: true` and one text item that
@@ -231,7 +267,7 @@ around them may improve, so the named tests pin the parts an agent relies on.
 | host not allowed | `host "example.com" is not allowed; allowed hosts: …` | `TestResolveRejects` |
 | not a URL or id | `"…" is not an http(s) URL or an 11-character YouTube video id` | `TestResolveRejects` |
 | playlist or channel URL | `could not find a video id in "…"; pass a single-video URL …` | `TestResolveRejects` |
-| `search_videos` without YouTube | `search_videos uses YouTube, but www.youtube.com is not on this server's allowed host list` | `TestSearchNeedsYouTubeAllowed` |
+| `search_videos` or `show_video_search` without YouTube | `<tool name> uses YouTube, but www.youtube.com is not on this server's allowed host list` | `TestSearchNeedsYouTubeAllowed` |
 | bad query | `query is required`, `query is N characters; the limit is 200`, `query must not contain control characters or newlines` | `TestSearchTool` |
 | bad language | `language "…" is not a subtitle language code like "en", "pt-BR", "en-orig" or "en-eEY6OEpapPo"; call list_subtitles for the codes this video has` | `TestValidateLang`, `TestGetTranscriptErrors` |
 | video unavailable (removed, private, never existed) | `video "<id>" is unavailable: <reason>` (`the video is unavailable: …` when yt-dlp reported no id), from every URL tool. The reason is yt-dlp's last `ERROR:` line, else its last extractor warning, else `yt-dlp found no title, channel or other metadata for it; it may be private, removed or never have existed` | `TestUnavailableVideo`, `TestDecodeInfoUnavailable`, `TestUnavailableReason`, `TestUnavailableVideoTools`; live: `unavailable_video` in `TestLiveSmoke` |
@@ -262,7 +298,7 @@ the live subtest, `test/live/live_test.go`.
   `--no-cache-dir`, `--no-cookies`, `--no-cookies-from-browser`, `--color never`,
   `--no-progress`. With `--skip-download` (added by every operation) these are the
   read-only set pinned by `TestReadOnlyFlags`.
-- **Per operation** (`internal/ytdlp/ops.go`): `search_videos` adds `--flat-playlist
+- **Per operation** (`internal/ytdlp/ops.go`): a search (§5.1, §5.5) adds `--flat-playlist
   --skip-download` and one `-O` template. Single-video operations add `--no-playlist
   --playlist-items 1 --skip-download --ignore-no-formats-error` and `-O` field-selection
   templates that keep stdout to a few KB. `--ignore-no-formats-error` keeps the metadata

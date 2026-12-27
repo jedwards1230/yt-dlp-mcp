@@ -1,6 +1,6 @@
-# CI: Go tests/vet/lint, Helm chart lint + render, a no-push image build
-# with a container smoke check, and the pre-commit hooks. The final `CI` job
-# is the single required status check.
+# CI: Go tests/vet/lint, app page build + tests, Helm chart lint + render, a
+# no-push image build with a container smoke check, and the pre-commit hooks.
+# The final `CI` job is the single required status check.
 name: CI
 
 run-name: "CI: ${{ github.event.pull_request.title || github.ref_name }}"
@@ -68,6 +68,40 @@ jobs:
       # instead of in the release job.
       - name: Cross-compile for linux/arm64
         run: GOOS=linux GOARCH=arm64 CGO_ENABLED=0 go build -o /dev/null ./cmd/yt-dlp-mcp
+
+  # The built app pages are committed (internal/mcpserver/views) so that a Go
+  # build needs no Node. This job proves they match their source.
+  views:
+    name: Views
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: views
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: views/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Type-check and build
+        run: npm run build
+
+      - name: Test
+        run: npm test
+
+      - name: Check the committed pages are up to date
+        run: |
+          if [ -n "$(git status --porcelain -- ../internal/mcpserver/views)" ]; then
+            git status --short -- ../internal/mcpserver/views
+            echo "::error::internal/mcpserver/views is out of date: run 'npm run build' in views/ and commit the result"
+            exit 1
+          fi
 
   helm:
     name: Helm chart
@@ -204,7 +238,7 @@ jobs:
   ci:
     name: CI
     if: always()
-    needs: [test, lint, helm, docker, pre-commit, template-placeholders]
+    needs: [test, lint, views, helm, docker, pre-commit, template-placeholders]
     runs-on: ubuntu-latest
     steps:
       - name: Check results

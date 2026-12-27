@@ -1,8 +1,14 @@
-// Package mcpserver exposes the four read-only yt-dlp tools (search_videos,
-// get_info, list_subtitles, get_video_transcript) as an MCP server and serves
-// it over streamable HTTP. search_videos and get_video_transcript name the
-// video so they stay unique beside other servers' generic search and
-// get_transcript tools behind a gateway that does not prefix tool names.
+// Package mcpserver exposes the five read-only yt-dlp tools (search_videos,
+// show_video_search, get_info, list_subtitles, get_video_transcript) as an MCP
+// server and serves it over streamable HTTP. search_videos and
+// get_video_transcript name the video so they stay unique beside other
+// servers' generic search and get_transcript tools behind a gateway that does
+// not prefix tool names.
+//
+// show_video_search is search_videos with an MCP App attached: a host that
+// supports apps draws its result as a list the user can pick from. The app is a
+// ui:// resource (see app and package views); clients without app support get
+// the same text result as from search_videos.
 //
 // Every URL argument is resolved through urlguard before ytdlp is called, and
 // every result is bounded: search is capped at 25 hits, descriptions are
@@ -24,6 +30,7 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/jedwards1230/yt-dlp-mcp/internal/mcpserver/views"
 	"github.com/jedwards1230/yt-dlp-mcp/internal/urlguard"
 	"github.com/jedwards1230/yt-dlp-mcp/internal/version"
 	"github.com/jedwards1230/yt-dlp-mcp/internal/ytdlp"
@@ -32,6 +39,7 @@ import (
 // Limits on what a single tool call returns.
 const (
 	defaultSearchLimit    = 10
+	defaultShowLimit      = 8 // two pages of the shortlist app
 	maxSearchLimit        = 25
 	maxQueryLength        = 200
 	descriptionLimit      = 1500
@@ -62,6 +70,9 @@ type Options struct {
 	Allowlist *urlguard.Allowlist
 	// CacheTTL keeps fetched transcripts for pagination; 0 disables caching.
 	CacheTTL time.Duration
+	// ViewsDir serves the MCP Apps from this folder instead of the embedded
+	// copies, for working on views/; empty means embedded.
+	ViewsDir string
 	Logger   *slog.Logger
 }
 
@@ -74,6 +85,7 @@ type server struct {
 
 const instructions = "Read-only access to online video metadata and transcripts through yt-dlp. " +
 	"Typical flow: search_videos → get_info or list_subtitles → get_video_transcript, paginating with next_offset. " +
+	"When the user wants to choose from the results themselves, call show_video_search instead of search_videos. " +
 	"Nothing is ever downloaded. URL arguments accept a video URL or a bare 11-character YouTube video id; " +
 	"only http(s) URLs on the server's host allowlist are accepted."
 
@@ -100,6 +112,17 @@ func New(opts Options) *mcp.Server {
 		Annotations: readOnly("Search YouTube"),
 		InputSchema: inputSchema[searchInput](map[string]any{"limit": defaultSearchLimit}, nil),
 	}, s.search)
+
+	registerApp(srv, views.Source{Dir: opts.ViewsDir}, shortlistApp)
+	mcp.AddTool(srv, &mcp.Tool{
+		Meta: shortlistApp.toolMeta(),
+		Name: "show_video_search",
+		Description: "Search YouTube and show the user the results as a list with thumbnails, where they can pick videos and send their picks back " +
+			"to the chat. Call it when the user wants to look over or choose videos, not for your own research: search_videos returns the same " +
+			"data without showing anything. Runs the search itself, so do not call search_videos first. Do not repeat the list in your reply.",
+		Annotations: readOnly("Show YouTube search results"),
+		InputSchema: inputSchema[searchInput](map[string]any{"limit": defaultShowLimit}, nil),
+	}, s.showSearch)
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name: "get_info",

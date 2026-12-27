@@ -1,0 +1,64 @@
+package views
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+var (
+	styleRe    = regexp.MustCompile(`(?s)<style[^>]*>(.*?)</style>`)
+	viewportRe = regexp.MustCompile(`\d(?:[sld]?v(?:h|b|min|max))\b`)
+	externalRe = regexp.MustCompile(`<(?:script|link|img|iframe)\b[^>]*\b(?:src|href)=`)
+)
+
+// TestPages checks what every host needs from every built page: all code and
+// styles inside the one file, and no height taken from the frame, which hosts
+// size to the content.
+func TestPages(t *testing.T) {
+	pages, err := fs.Glob(embedded, "*.html")
+	if err != nil || len(pages) == 0 {
+		t.Fatalf("embedded pages = %v, %v", pages, err)
+	}
+	for _, page := range pages {
+		t.Run(page, func(t *testing.T) {
+			html, err := Source{}.HTML(strings.TrimSuffix(page, ".html"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			head, _, _ := strings.Cut(html, "<script")
+			_, tail, _ := strings.Cut(html, "</script>")
+			if m := externalRe.FindString(head + tail); m != "" {
+				t.Errorf("loads something from outside the file: %s", m)
+			}
+			styles := styleRe.FindAllStringSubmatch(html, -1)
+			if len(styles) == 0 {
+				t.Fatal("no inlined styles")
+			}
+			for _, s := range styles {
+				if m := viewportRe.FindString(s[1]); m != "" {
+					t.Errorf("uses a viewport height unit (…%s)", m)
+				}
+			}
+		})
+	}
+}
+
+func TestDirOverride(t *testing.T) {
+	dir := t.TempDir()
+	src := Source{Dir: dir}
+	if _, err := src.HTML("shortlist"); err == nil {
+		t.Fatal("a page missing from Dir must be an error, not the embedded copy")
+	}
+	for _, want := range []string{"first build", "second build"} {
+		if err := os.WriteFile(filepath.Join(dir, "shortlist.html"), []byte(want), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := src.HTML("shortlist"); err != nil || got != want {
+			t.Fatalf("HTML = %q, %v; want %q", got, err, want)
+		}
+	}
+}

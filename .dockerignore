@@ -8,6 +8,8 @@
 deploy
 docs
 test
+# Source of the app pages; the built ones are in internal/mcpserver/views.
+/views
 **/testdata
 *.md
 .golangci.yml

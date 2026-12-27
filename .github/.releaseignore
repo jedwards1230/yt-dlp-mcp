@@ -23,6 +23,10 @@ AGENTS.md
 # Docs (none are embedded in the binary, image or chart)
 /docs/
 
+# Source of the app pages. The built pages in internal/mcpserver/views/ are what ships,
+# so a change that reaches users always touches those too.
+/views/
+
 # Tests and fixtures, including the live smoke test
 *_test.go
 testdata/

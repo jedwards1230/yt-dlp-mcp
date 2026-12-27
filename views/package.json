@@ -1,0 +1,22 @@
+{
+  "name": "yt-dlp-mcp-views",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "MCP Apps shown by yt-dlp-mcp, one self-contained HTML file per app",
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs",
+    "test": "node --test \"src/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "^2.2.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@types/node": "^26.6.12",
+    "happy-dom": "^21.0.4",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vite-plugin-singlefile": "^2.3.4"
+  }
+}

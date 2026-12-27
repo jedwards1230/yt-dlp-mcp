@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { clip, day, shortCount } from "./format.ts";
+import { createQueue } from "./queue.ts";
+import { errorText, structuredOf } from "./result.ts";
+import { settle } from "./testing.ts";
+import { isYouTube, thumbnailUrl, watchUrl } from "./video.ts";
+
+test("shortCount", () => {
+  for (const [n, want] of [[0, "0"], [950, "950"], [88102, "88K"], [412380, "412K"], [999_499, "999K"], [999_999, "1M"], [1204911, "1.2M"]] as const) {
+    assert.equal(shortCount(n), want);
+  }
+});
+
+test("day never shifts with the time zone and rejects anything but a date", () => {
+  assert.equal(day("2026-02-11"), "Feb 11, 2026");
+  for (const bad of ["", "20260211", "2026-13-40", "yesterday"]) assert.equal(day(bad), undefined);
+});
+
+test("clip keeps one line, drops control and direction characters, and never splits a character", () => {
+  assert.equal(clip(" a\n\n\tb\u202e c ", 20), "a b c");
+  assert.equal(clip("🍞🍞🍞🍞", 3), "🍞🍞…");
+});
+
+test("structuredOf falls back to the JSON text item", () => {
+  assert.deepEqual(structuredOf({ structuredContent: { a: 1 }, content: [] }), { a: 1 });
+  assert.deepEqual(structuredOf({ content: [{ type: "text", text: '{"a":1}' }] }), { a: 1 });
+  assert.equal(structuredOf({ content: [{ type: "text", text: "not json" }] }), undefined);
+  assert.equal(errorText({ content: [] }), "The tool gave no reason.");
+});
+
+test("thumbnails come from YouTube's image host only, and only for a YouTube video", () => {
+  assert.equal(thumbnailUrl({ id: "sampleSd001", url: "https://www.youtube.com/shorts/sampleSd001" }), "https://i.ytimg.com/vi/sampleSd001/mqdefault.jpg");
+  for (const video of [
+    { id: "sampleSd001", url: "https://videos.example.org/sampleSd001" },
+    { id: "sampleSd001", url: "https://www.youtube.com.evil.example/watch?v=sampleSd001" },
+    { id: "../../x/abc", url: "https://www.youtube.com/watch?v=x" },
+    { id: "short", url: "https://www.youtube.com/watch?v=short" },
+    { id: "sampleSd001", url: "nonsense" },
+  ]) {
+    assert.equal(thumbnailUrl(video), undefined, video.url);
+    assert.equal(isYouTube(video), false);
+  }
+});
+
+test("watchUrl opens web addresses only", () => {
+  assert.equal(watchUrl({ id: "sampleSd001", url: "https://youtu.be/sampleSd001?si=x" }), "https://www.youtube.com/watch?v=sampleSd001");
+  assert.equal(watchUrl({ id: "9", url: "https://videos.example.org/9" }), "https://videos.example.org/9");
+  assert.equal(watchUrl({ id: "9", url: "javascript:alert(1)" }), undefined);
+});
+
+test("the queue runs at most its size at once and drops jobs nobody wants any more", async () => {
+  const run = createQueue(2);
+  let running = 0;
+  let most = 0;
+  const started: number[] = [];
+  const finish: (() => void)[] = [];
+  const job = (n: number) => async () => {
+    started.push(n);
+    most = Math.max(most, ++running);
+    await new Promise<void>((resolve) => finish.push(resolve));
+    running -= 1;
+    return n;
+  };
+  const results = [0, 1, 2, 3, 4].map((n) => run(job(n), () => n !== 3));
+  await settle();
+  assert.deepEqual(started, [0, 1]);
+  while (finish.length) {
+    finish.shift()?.();
+    await settle();
+  }
+  assert.deepEqual(await Promise.all(results), [0, 1, 2, undefined, 4]);
+  assert.equal(most, 2);
+});
+
+test("a failed job gives its slot back", async () => {
+  const run = createQueue(1);
+  await assert.rejects(run(() => Promise.reject(new Error("no")), () => true));
+  assert.equal(await run(async () => "ok", () => true), "ok");
+});
