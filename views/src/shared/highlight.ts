@@ -2,15 +2,23 @@
 
 import { el, type Child } from "./dom.ts";
 
-/** Matches a phrase anywhere, whatever its case, spacing or kind of apostrophe. Undefined for less than two characters. */
-export function matcher(phrase: string): RegExp | undefined {
+/** A letter or digit of an alphabet that puts spaces between words; the last of them is Armenian. */
+const IN_WORD = "(?=[\\0-\\u058F])[\\p{L}\\p{Nd}]";
+
+/**
+ * Matches a phrase whatever its case, spacing or kind of apostrophe. Undefined
+ * for less than two characters. With `wordStart` it finds what the server counts
+ * as a mention: not "hanger" in "changer" (insideWord in internal/mcpserver/moments.go).
+ */
+export function matcher(phrase: string, wordStart = false): RegExp | undefined {
   const words = phrase.trim();
   if ([...words].length < 2) return undefined;
   const pattern = words
     .replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")
     .replace(/['’]/g, "['’]")
     .replace(/\s+/g, "\\s+");
-  return new RegExp(pattern, "giu");
+  const before = wordStart && new RegExp(`^${IN_WORD}`, "u").test(words) ? `(?<!${IN_WORD})` : "";
+  return new RegExp(before + pattern, "giu");
 }
 
 /** The text with every match in a `mark`. */

@@ -31,9 +31,10 @@ func uiMeta(t *testing.T, meta mcp.Meta) map[string]any {
 func TestAppToolLinks(t *testing.T) {
 	f := newFixture(t, "")
 	want := map[string]string{
-		"show_video_search": "ui://yt-dlp-mcp/shortlist",
-		"show_video_info":   "ui://yt-dlp-mcp/inside",
-		"show_transcript":   "ui://yt-dlp-mcp/reader",
+		"show_video_search":  "ui://yt-dlp-mcp/shortlist",
+		"show_video_info":    "ui://yt-dlp-mcp/inside",
+		"show_transcript":    "ui://yt-dlp-mcp/reader",
+		"show_video_moments": "ui://yt-dlp-mcp/moments",
 	}
 	for tool, err := range f.session.Tools(t.Context(), nil) {
 		if err != nil {
@@ -58,6 +59,7 @@ func TestAppResources(t *testing.T) {
 		"ui://yt-dlp-mcp/shortlist": thumbnails,
 		"ui://yt-dlp-mcp/inside":    thumbnails,
 		"ui://yt-dlp-mcp/reader":    {"prefersBorder": true}, // loads nothing from anywhere
+		"ui://yt-dlp-mcp/moments":   thumbnails,
 	}
 	listed := 0
 	for res, err := range f.session.Resources(t.Context(), nil) {
@@ -93,7 +95,7 @@ func TestAppResources(t *testing.T) {
 // TestAppImageHosts ties the two halves together: a page builds its thumbnail
 // addresses itself, and a host blocks any the server did not declare.
 func TestAppImageHosts(t *testing.T) {
-	for _, a := range []app{shortlistApp, insideApp} {
+	for _, a := range []app{shortlistApp, insideApp, momentsApp} {
 		html, err := views.Source{}.HTML(a.name)
 		if err != nil {
 			t.Fatal(err)

@@ -407,6 +407,17 @@ type cachedTranscript struct {
 	segments                  []transcript.Segment
 	chapters                  []chapterOut
 	chaptersTruncated         bool
+	channel                   string
+	duration                  *float64
+	otherTracks               bool // set with an error: the video has captions, but not the ones asked for
+}
+
+// source names the kind of track the way the tools report it.
+func (t *cachedTranscript) source() string {
+	if t.automatic {
+		return "auto"
+	}
+	return "manual"
 }
 
 // transcriptKey is the cache key of the track that lang and src ask for.
@@ -497,35 +508,41 @@ func (s *server) runTranscript(ctx context.Context, tool string, in getTranscrip
 	if err != nil {
 		return out, nil, err
 	}
-	source := "manual"
-	if t.automatic {
-		source = "auto"
-	}
 	return getTranscriptOutput{
-		VideoID: t.videoID, Title: t.title, URL: t.url, Lang: t.lang, Source: source,
+		VideoID: t.videoID, Title: t.title, URL: t.url, Lang: t.lang, Source: t.source(),
 		AutoTranslated: t.translated, Format: string(t.format),
 		Offset: page.Offset, Returned: page.Returned, TotalSegments: page.Total,
 		NextOffset: page.NextOffset, HasMore: page.HasMore, Text: page.Text,
 	}, t, nil
 }
 
+var errEmptyTrack = errors.New("contains no text")
+
+// fetchTranscript runs yt-dlp. With an error, the transcript is not nil when
+// yt-dlp got as far as naming the video, and holds no more than that.
 func (s *server) fetchTranscript(ctx context.Context, target urlguard.Target, lang string, src ytdlp.Source) (*cachedTranscript, error) {
 	f, err := s.backend.Transcript(ctx, target.URL, lang, src)
+	t := &cachedTranscript{
+		videoID: f.Info.ID, title: f.Info.Title, url: firstNonEmpty(f.Info.WebpageURL, target.URL),
+		channel: firstNonEmpty(f.Info.Channel, f.Info.Uploader), duration: f.Info.Duration,
+	}
 	if err != nil {
-		return nil, err
+		// For a video it can't load, yt-dlp makes up a title.
+		if e := (*ytdlp.Error)(nil); t.title == "" || errors.As(err, &e) && e.Kind == ytdlp.KindUnavailable {
+			return nil, err
+		}
+		t.otherTracks = len(f.Tracks.Manual)+len(f.Tracks.Automatic) > 0
+		return t, err
 	}
 	segs, err := transcript.Parse(f.Data, f.Format)
 	if err != nil {
-		return nil, fmt.Errorf("converting the %s %s track: %w", lang, f.Format, err)
+		return t, fmt.Errorf("converting the %s %s track: %w", lang, f.Format, err)
 	}
 	segs = transcript.Clean(segs, f.Automatic)
 	if len(segs) == 0 {
-		return nil, fmt.Errorf("the %s subtitle track exists but contains no text", lang)
+		return t, fmt.Errorf("the %s subtitle track exists but %w", lang, errEmptyTrack)
 	}
-	t := &cachedTranscript{
-		videoID: f.Info.ID, title: f.Info.Title, url: firstNonEmpty(f.Info.WebpageURL, target.URL),
-		lang: f.Lang, automatic: f.Automatic, format: f.Format, segments: segs,
-	}
+	t.lang, t.automatic, t.format, t.segments = f.Lang, f.Automatic, f.Format, segs
 	t.chapters, t.chaptersTruncated = chaptersOut(f.Info.Chapters)
 	if orig := f.Tracks.OriginalAutomatic(); f.Automatic && orig != "" {
 		spoken := strings.TrimSuffix(orig, "-orig")

@@ -36,6 +36,13 @@ var insideApp = app{
 	imageHosts:  []string{"https://i.ytimg.com"},
 }
 
+var momentsApp = app{
+	name:        "moments",
+	title:       "Find the moment",
+	description: "Where several videos talk about something, with the words around it. The user looks for other phrases, plays a video from the moment, or asks for a summary.",
+	imageHosts:  []string{"https://i.ytimg.com"},
+}
+
 var readerApp = app{
 	name:        "reader",
 	title:       "Read the transcript",
