@@ -95,6 +95,7 @@ test("videos without a quote are named with the reason", () => {
 test("nobody says it", () => {
   const { root } = open(search([video(1, 0), video(2, 0)]));
   assert.equal(line(root), "Nobody says “limit screw” in the 2 videos searched.");
+  assert.equal(line(open(search([video(1, 0)])).root), "Nobody says “limit screw” in the one video searched.");
   assert.equal(find(root, "ask"), null);
   assert.doesNotMatch(text(root), /Not said in/);
 });

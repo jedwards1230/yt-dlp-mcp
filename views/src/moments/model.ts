@@ -131,7 +131,7 @@ export function group(videos: readonly Video[]): Groups {
 export function outcome(phrase: string, { said, silent, missed }: Groups): string {
   const searched = said.length + silent.length;
   if (searched === 0) return "None of these videos could be searched.";
-  const found = said.length === 0 ? `Nobody says “${phrase}” in the ${plural(searched, "video")} searched.` : `Said in ${said.length} of ${plural(searched, "video")} searched.`;
+  const found = said.length === 0 ? `Nobody says “${phrase}” in the ${searched === 1 ? "one video" : `${searched} videos`} searched.` : `Said in ${said.length} of ${plural(searched, "video")} searched.`;
   return missed.length > 0 ? `${found} ${missed.length} not searched.` : found;
 }
 
