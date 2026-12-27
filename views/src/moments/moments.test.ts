@@ -40,11 +40,11 @@ const text = (root: HTMLElement): string => root.textContent ?? "";
 const titles = (root: HTMLElement) => [...root.querySelectorAll(".list .t")].map((node) => node.textContent);
 const line = (root: HTMLElement) => root.querySelector(".bar p")?.textContent;
 const quote = (root: HTMLElement, n = 0) => root.querySelectorAll(".quotes")[n]?.querySelector("p:not(.off)")?.textContent;
-const enter = (root: HTMLElement, words: string): void => {
+const enter = (root: HTMLElement, words: string, isComposing = false): void => {
   const input = root.querySelector("input")!;
   input.value = words;
   const { KeyboardEvent: Key } = input.ownerDocument.defaultView as unknown as { KeyboardEvent: typeof KeyboardEvent };
-  input.dispatchEvent(new Key("keydown", { key: "Enter" }));
+  input.dispatchEvent(new Key("keydown", { key: "Enter", isComposing }));
 };
 
 test("parseSearch refuses other shapes", () => {
@@ -111,6 +111,8 @@ test("videos that were not searched are shown, and only those are tried again", 
   await settle();
   assert.deepEqual(host.calls, [{ name: "show_video_moments", args: { videos: [url(2), url(3)], phrase: "limit screw", lang: "en" } }]);
   assert.deepEqual(titles(root), ["Two screws", "Index your gears"]);
+  // The length came with the second answer.
+  assert.match(root.querySelector(".list li")?.textContent ?? "", /5:31/);
   // The name is kept, though the second answer has none.
   assert.match(root.querySelector(".missed")?.textContent ?? "", /Is your hanger bent\?Not searched yet/);
 });
@@ -159,6 +161,12 @@ test("nothing can be tried again when it would not help", () => {
   assert.equal(find(root, "again"), null);
 });
 
+test("without any captions there is nothing to search", () => {
+  const { root } = open(search([lost(1, "no_captions"), lost(2, "other_language")]));
+  assert.equal(line(root), "None of these videos could be searched.");
+  assert.equal(root.querySelector("input, button"), null);
+});
+
 test("another phrase searches the same videos, except those without captions", async () => {
   const answers: ((value: unknown) => void)[] = [];
   const { root, host } = open(usual(), { callTool: () => new Promise((resolve) => answers.push(resolve)) });
@@ -204,6 +212,7 @@ test("a phrase too short is not searched for, nor the same one twice", () => {
   enter(root, " a ");
   assert.equal(line(root), "Type at least two letters.");
   enter(root, "LIMIT screw");
+  enter(root, "自転車", true); // still choosing the word
   assert.equal(host.calls.length, 0);
 });
 
@@ -234,7 +243,7 @@ test("what the chat can't do is not offered", () => {
 });
 
 test("an outcome the page doesn't know is not taken for silence", () => {
-  assert.match(text(open(search([video(1, 1), lost(2, "postponed")])).root), /This video couldn't be searched/);
+  for (const odd of [lost(2, "postponed"), video(2, 0, { mentions: 3 })]) assert.match(text(open(search([video(1, 1), odd])).root), /This video couldn't be searched/);
 });
 
 test("an answer that arrives after something newer changes nothing", async () => {

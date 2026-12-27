@@ -274,10 +274,19 @@ func findMoments(segs []transcript.Segment, find *regexp.Regexp) (mentions int, 
 	}
 	text := b.String()
 	quoted := 0 // end of the last quote
-	for _, m := range find.FindAllStringIndex(text, -1) {
+	for next := 0; ; {
+		m := find.FindStringIndex(text[next:])
+		if m == nil {
+			return mentions, moments
+		}
+		m[0], m[1] = m[0]+next, m[1]+next
 		if insideWord(text, m[0]) {
+			// A mention can start inside this one: "so so" in "also so so".
+			_, size := utf8.DecodeRuneInString(text[m[0]:])
+			next = m[0] + size
 			continue
 		}
+		next = m[1]
 		mentions++
 		if m[1] <= quoted {
 			continue
@@ -291,7 +300,6 @@ func findMoments(segs []transcript.Segment, find *regexp.Regexp) (mentions int, 
 		at := segs[seg].Start.Truncate(time.Second)
 		moments = append(moments, momentOut{Start: transcript.FormatTimestamp(at), StartSeconds: int64(at / time.Second), Text: quote})
 	}
-	return mentions, moments
 }
 
 // insideWord reports whether a match at i starts in the middle of a word, as

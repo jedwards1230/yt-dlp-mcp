@@ -289,6 +289,7 @@ func TestFindMoments(t *testing.T) {
 	}{
 		{"across a line break, in a longer word", "Limit screw", segs("Hello there.", "Turn the limit", "screws now."), 1, []momentOut{{"00:10", 10, "Turn the limit screws now."}}},
 		{"not in the middle of a word", "hanger", segs("The changer moved. A hanger bent."), 1, []momentOut{{"00:00", 0, "A hanger bent."}}},
+		{"right after one inside a word", "so so", segs("It is also so so good."), 1, []momentOut{{"00:00", 0, "It is also so so good."}}},
 		{"one quote for mentions side by side", "screw", segs("A screw is a screw. Fine.", "One more screw."), 3, []momentOut{{"00:00", 0, "A screw is a screw. Fine."}, {"00:10", 10, "One more screw."}}},
 		{"either apostrophe", "don't", segs("I don’t know."), 1, []momentOut{{"00:00", 0, "I don’t know."}}},
 		{"never as a pattern", "c++ (a.b)", segs("use c++ (a.b) or cccc axb"), 1, []momentOut{{"00:00", 0, "use c++ (a.b) or cccc axb"}}},

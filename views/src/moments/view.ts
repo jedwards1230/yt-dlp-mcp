@@ -85,14 +85,17 @@ export function drawMoments(root: HTMLElement, result: unknown, host: Host): boo
     placeholder: "Search what is said",
     "aria-label": "Search what is said in these videos",
     onkeydown: (event) => {
-      if ((event as KeyboardEvent).key === "Enter") submit();
+      const { key, isComposing } = event as KeyboardEvent;
+      // Enter also ends the choice of a Japanese or Chinese word.
+      if (key === "Enter" && !isComposing) submit();
     },
   });
 
-  // Built once per video, so drawing again does not load the picture again.
+  // Built once per video, so drawing again does not load the picture again. Trying again can bring its length.
   const pictureOf = (video: Video): HTMLElement => {
-    const picture = pictures.get(video.url) ?? thumbnail(video, video.duration);
-    pictures.set(video.url, picture);
+    const key = `${video.url} ${video.duration}`;
+    const picture = pictures.get(key) ?? thumbnail(video, video.duration);
+    pictures.set(key, picture);
     return picture;
   };
 
@@ -177,14 +180,17 @@ export function drawMoments(root: HTMLElement, result: unknown, host: Host): boo
     ];
   };
 
+  // Whether a video has captions does not depend on the phrase, so this stays.
+  const canSearch = host.canCallTools && videos.some(searchable);
+
   const draw = mount(root, () => {
     line.textContent = searching ? "Searching…" : failure ? "" : outcome(phrase, group(videos));
     return [
       el(
         "div",
         { class: "bar" },
-        host.canCallTools && el("div", { class: "find" }, input, el("button", { "data-k": "go", onclick: submit }, "Search")),
-        host.canCallTools &&
+        canSearch && el("div", { class: "find" }, input, el("button", { "data-k": "go", onclick: submit }, "Search")),
+        canSearch &&
           phrases.length > 1 &&
           el(
             "div",
